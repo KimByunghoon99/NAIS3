@@ -146,7 +146,12 @@ import {
 import { PRODUCTION_EXPORT_FOLDER, saveProductionFile } from './scenes/production-export'
 import { projectAudit } from './scenes/project-audit'
 import { exportSceneAssets } from './scenes/asset-export'
-import { checkR2ProjectAssets, getR2SessionStatus, uploadR2SceneAssets } from './r2/scene-upload'
+import {
+  checkR2ProjectAssets,
+  getR2SessionStatus,
+  manageR2LocalConnection,
+  uploadR2SceneAssets
+} from './r2/scene-upload'
 import {
   importPromptPresetTexts,
   listPromptPresets,
@@ -632,13 +637,17 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
   handle('studio:chooseProjectFolder', async ({ directory }) => {
     const owner = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
     const result = await showOpenDialog(owner, {
-      title: t('ui.sceneAssetExportFolder'), defaultPath: directory,
+      title: t('ui.sceneAssetExportFolder'),
+      defaultPath: directory,
       properties: ['openDirectory', 'createDirectory']
     })
-    return { directory: result.canceled ? null : result.filePaths[0] ?? null }
+    return { directory: result.canceled ? null : (result.filePaths[0] ?? null) }
   })
-  handle('studio:projectAudit', async ({ projectId }) => ({ outfits: await projectAudit(projectId) }))
+  handle('studio:projectAudit', async ({ projectId }) => ({
+    outfits: await projectAudit(projectId)
+  }))
   handle('r2:checkProjectAssets', (request) => checkR2ProjectAssets(request))
+  handle('r2:localConnection', (request) => manageR2LocalConnection(request))
   handle('r2:sessionStatus', ({ account }) => ({ available: getR2SessionStatus(account) }))
   handle('r2:uploadSceneAssets', (request) => uploadR2SceneAssets(request))
   handle('scenes:exportAssets', ({ sceneId }) => exportSceneAssets(sceneId))
@@ -847,8 +856,13 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
     return { saved: await saveProductionFile(directory, outfit, name, data) }
   })
   handle('images:saveMaskArchive', async ({ data }) => {
-    if (!(data instanceof Uint8Array) || data.byteLength < 4 ||
-        data.byteLength > 512 * 1024 * 1024 || data[0] !== 0x50 || data[1] !== 0x4b)
+    if (
+      !(data instanceof Uint8Array) ||
+      data.byteLength < 4 ||
+      data.byteLength > 512 * 1024 * 1024 ||
+      data[0] !== 0x50 ||
+      data[1] !== 0x4b
+    )
       throw new Error('Invalid mask archive')
     const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
     const result = await showSaveDialog(win, {

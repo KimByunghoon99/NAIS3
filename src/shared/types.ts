@@ -712,7 +712,10 @@ export interface IpcInvokeMap {
   /** 폴더 삭제 — 소속 카드는 미분류로 이동 */
   'chars:folderDelete': { req: { id: number }; res: void }
   'frags:list': { req: void; res: { folders: ListFolder[]; items: Fragment[] } }
-  'frags:create': { req: { name: string; folderId: number | null; content?: string }; res: { id: number } }
+  'frags:create': {
+    req: { name: string; folderId: number | null; content?: string }
+    res: { id: number }
+  }
   'frags:update': {
     req: { id: number; patch: { name?: string; content?: string } }
     res: void
@@ -913,7 +916,10 @@ export interface IpcInvokeMap {
   'scenes:bulkSetResolution': { req: { ids: number[]; width: number; height: number }; res: void }
   /** 선택 씬들의 해당 출연 예약을 delta만큼 증감 (최소 0). castId '' = 사이드바 */
   'scenes:bulkAdjustReserve': { req: { ids: number[]; castId: string; delta: number }; res: void }
-  'scenes:pickCovers': { req: { covers: { sceneId: number; filePath: string }[] }; res: { picked: number } }
+  'scenes:pickCovers': {
+    req: { covers: { sceneId: number; filePath: string }[] }
+    res: { picked: number }
+  }
   'scenes:bulkClearFavorites': { req: { ids: number[] }; res: void }
   'scenes:bulkClearImages': { req: { ids: number[] }; res: { deleted: number } }
   'scenes:bulkExportZip': { req: { ids: number[] }; res: { count: number } }
@@ -937,8 +943,24 @@ export interface IpcInvokeMap {
   'studio:chooseProjectFolder': { req: { directory?: string }; res: { directory: string | null } }
   'studio:projectAudit': { req: { projectId: string }; res: { outfits: ProjectAuditOutfit[] } }
   'r2:checkProjectAssets': {
-    req: { destination: R2Destination; paths: string[]; credentials?: R2Credentials; rememberSession: boolean }
-    res: { items: { path: string; state: ArtifactState }[]; error?: 'missingCredentials' | 'invalidDestination' | 'readFailed' }
+    req: {
+      destination: R2Destination
+      paths: string[]
+      credentials?: R2Credentials
+      rememberSession: boolean
+    }
+    res: {
+      items: { path: string; state: ArtifactState }[]
+      error?: 'missingCredentials' | 'invalidDestination' | 'readFailed'
+    }
+  }
+  'r2:localConnection': {
+    req: {
+      destination: R2Destination
+      action: 'status' | 'save' | 'forget'
+      credentials?: R2Credentials
+    }
+    res: { connected: boolean; error?: 'unavailable' | 'invalid' }
   }
   'r2:sessionStatus': { req: { account: string }; res: { available: boolean } }
   'r2:uploadSceneAssets': {

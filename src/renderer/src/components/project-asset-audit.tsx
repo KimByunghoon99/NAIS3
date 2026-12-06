@@ -40,6 +40,7 @@ export function ProjectAssetAudit({
   const [stored, setStored] = useState<R2Destination>(blank)
   const [access, setAccess] = useState('')
   const [secret, setSecret] = useState('')
+  const [connectedTarget, setConnectedTarget] = useState('')
   const [remember, setRemember] = useState(false)
   const [busy, setBusy] = useState(false)
   const [reading, setReading] = useState(false)
@@ -48,6 +49,27 @@ export function ProjectAssetAudit({
   const [onlyMissing, setOnlyMissing] = useState(false)
   const key = r2DestinationKey(project.id)
   const valid = readR2Destination(stored)
+  const account = valid?.account
+  const bucket = valid?.bucket
+  const target = account && bucket ? `${account}/${bucket}` : ''
+  const connected = !!target && connectedTarget === target
+
+  useEffect(() => {
+    if (!desktop || !account || !bucket) return
+    let current = true
+    void window.nais
+      .invoke('r2:localConnection', {
+        action: 'status',
+        destination: { account, bucket, prefix: '', publicBase: '' }
+      })
+      .then(({ connected }) => {
+        if (current) setConnectedTarget(connected ? `${account}/${bucket}` : '')
+      })
+      .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [account, bucket, desktop])
 
   useEffect(() => {
     let current = true
@@ -101,6 +123,36 @@ export function ProjectAssetAudit({
   async function saveDestination(): Promise<void> {
     if (!valid) return
     await window.nais.invoke('settings:set', { key, value: JSON.stringify(valid) })
+  }
+
+  async function manageConnection(action: 'save' | 'forget'): Promise<void> {
+    if (!valid) return
+    setBusy(true)
+    setR2Error(undefined)
+    try {
+      const result = await window.nais.invoke('r2:localConnection', {
+        action,
+        destination: valid,
+        ...(action === 'save'
+          ? { credentials: { accessKeyId: access, secretAccessKey: secret } }
+          : {})
+      })
+      if (result.error) {
+        setR2Error(
+          result.error === 'unavailable' ? 'ui.r2LocalUnavailable' : 'ui.projectMissingR2Keys'
+        )
+        return
+      }
+      setConnectedTarget(result.connected ? target : '')
+      setAccess('')
+      setSecret('')
+      setR2({})
+      if (action === 'save') await saveDestination()
+    } catch {
+      toast(t('ui.projectOperationFailed'), 'error')
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function checkR2(): Promise<void> {
@@ -314,6 +366,25 @@ export function ProjectAssetAudit({
               />
               {t('ui.r2RememberSession')}
             </label>
+            {connected && <span className="text-muted">{t('ui.r2LocalConnected')}</span>}
+            {connected && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => void manageConnection('forget')}
+              >
+                {t('ui.r2LocalForget')}
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={!valid || busy || !access.trim() || !secret.trim()}
+              onClick={() => void manageConnection('save')}
+            >
+              {t('ui.r2LocalSave')}
+            </Button>
             <Button
               size="sm"
               variant="ghost"

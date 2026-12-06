@@ -4,6 +4,8 @@ import {
   S3Client,
   type ListObjectsV2CommandOutput
 } from '@aws-sdk/client-s3'
+import { safeStorage } from 'electron'
+import { getSetting, setSetting } from '../db/settings'
 import { readFile } from 'fs/promises'
 import { getDb } from '../db'
 import { getMemoryImage, isMemoryPath } from '../images/storage'
@@ -39,6 +41,47 @@ function decodeCredentials(credentials: R2Credentials | undefined): R2Credential
   if (!accessKeyId || !secretAccessKey || accessKeyId.length > 150 || secretAccessKey.length > 256)
     return undefined
   return { accessKeyId, secretAccessKey }
+}
+
+function localConnectionKey(destination: R2Destination): string {
+  return `r2_connection_encrypted:${destination.account}:${destination.bucket}`
+}
+
+function readR2LocalConnection(destination: R2Destination): R2Credentials | undefined {
+  const encrypted = getSetting(localConnectionKey(destination))
+  if (!encrypted || !safeStorage.isEncryptionAvailable()) return undefined
+  try {
+    return decodeCredentials(
+      JSON.parse(safeStorage.decryptString(Buffer.from(encrypted, 'base64')))
+    )
+  } catch {
+    return undefined
+  }
+}
+
+export function manageR2LocalConnection(
+  request: IpcInvokeMap['r2:localConnection']['req']
+): IpcInvokeMap['r2:localConnection']['res'] {
+  const destination = readR2Destination(request.destination)
+  if (!destination) return { connected: false, error: 'invalid' }
+  const key = localConnectionKey(destination)
+  switch (request.action) {
+    case 'status':
+      return { connected: !!readR2LocalConnection(destination) }
+    case 'forget':
+      getDb().prepare('DELETE FROM settings WHERE key = ?').run(key)
+      auditSessions.delete(destination.account)
+      return { connected: false }
+    case 'save': {
+      const credentials = decodeCredentials(request.credentials)
+      if (!credentials) return { connected: false, error: 'invalid' }
+      if (!safeStorage.isEncryptionAvailable()) return { connected: false, error: 'unavailable' }
+      setSetting(key, safeStorage.encryptString(JSON.stringify(credentials)).toString('base64'))
+      return { connected: true }
+    }
+    default:
+      return { connected: false, error: 'invalid' }
+  }
 }
 
 function r2Client(destination: R2Destination, credentials: R2Credentials): S3Client {
@@ -123,7 +166,10 @@ export async function checkR2ProjectAssets(
     return { items: [], error: 'invalidDestination' }
   const provided = decodeCredentials(request.credentials)
   const credentials =
-    provided ?? auditSessions.get(destination.account) ?? sessions.get(destination.account)
+    provided ??
+    readR2LocalConnection(destination) ??
+    auditSessions.get(destination.account) ??
+    sessions.get(destination.account)
   if (!credentials) return { items: [], error: 'missingCredentials' }
   if (request.rememberSession && provided) auditSessions.set(destination.account, provided)
   else if (!request.rememberSession) auditSessions.delete(destination.account)
