@@ -1,4 +1,4 @@
-version: v5 | updated: 2026-12-06 | owner: Codex | status: LATEST
+version: v6 | updated: 2026-12-06 | owner: Codex | status: LATEST
 
 # NAIS3 개발 기록
 
@@ -40,7 +40,15 @@ version: v5 | updated: 2026-12-06 | owner: Codex | status: LATEST
 
 ## 현재 검증 범위
 
-- Node와 웹 타입 검사, Vitest 1,903개, SQLite 136개 통과. Electron 프로덕션 컴파일 통과.
+- Node와 웹 타입 검사, Vitest 1,906개, SQLite 136개 통과. Electron 프로덕션 컴파일 통과.
 - SlimSAM은 고정 모델 버전으로 다운로드한다. 영역 추천은 Windows Electron에서 WebGPU 또는 WASM으로 실행된다. 분류 예시는 기기에 저장하고 결과는 사용자가 확인해 적용한다.
-- 실제 NovelAI 유료 호출, R2 버킷 쓰기, Windows 설치 패키지 실행은 확인하지 않았다. GitHub 푸시는 하지 않았다.
+- 실제 NovelAI 유료 호출과 R2 버킷 쓰기는 확인하지 않았다. GitHub 푸시는 하지 않았다.
 - 자동 가림은 아홉 지점의 후보에서 사용자 예시에 맞는 영역을 찾고 미리보기를 제공한다. SAM 모델은 고정 버전을 쓰며 가림 취향 분류에만 예시를 사용한다. 새 작품 이미지부터 평균 생성 요청 시간과 예상 Anlas를 기록한다. 기존 이미지, 구독 확인에 실패한 비용 기록, 외부 요청의 사용량은 작품별 추정에 포함되지 않는다.
+
+## Windows 로컬 검증
+
+- Windows x64 NSIS 설치 파일을 `dist/local-check/nais3-1.0.34-setup.exe`에 만들었다. 로컬 테스트용이며 코드 서명 인증서 없이 빌드했다.
+- Windows 패키지 검사에서 app.asar 16.8 MiB, SQLite, 이미지 처리 라이브러리, v23 마이그레이션 워커를 확인했다. 설치하지 않고 패키지 실행 파일을 별도 프로필로 열어 DB 초기화를 확인했다.
+- 태그 조각을 폴더별로 찾고 선택한 조각을 매 생성마다 하나씩 고르는 변형 묶음으로 저장할 수 있다. 표지 규격은 플랫폼 이름으로 저장하고 필터링할 수 있다. 에덴 권장 규격은 작업폴더 자료에서 확인되지 않았다.
+- 마스크 편집에서 원본과 크기가 같은 PNG를 불러오고 수동 보정한 PNG를 저장할 수 있다. 흰색 영역을 가림 대상으로 읽는다. Region Studio의 별도 데이터셋 JSON 구조는 검증하지 않았다.
+- RTX 5080이 장치 목록에 표시된다. 현재 설치된 PyTorch는 CPU 전용이므로 CUDA 학습은 실행하지 않았다. 기기 내 예시 분류와 WebGPU·WASM 추론은 검증했다. CUDA 학습, 모델 버전 비교 및 일괄 검수는 남아 있다.
