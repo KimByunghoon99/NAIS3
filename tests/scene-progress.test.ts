@@ -12,7 +12,13 @@ it('reports missing generation separately from missing review selections', () =>
     { imageCount: 3, hasFavorite: false },
     { imageCount: 2, hasFavorite: true }
   ]
-  expect(summarizeSceneProgress(scenes)).toEqual({ total: 3, generated: 2, selected: 1, images: 5 })
+  expect(summarizeSceneProgress(scenes)).toEqual({
+    total: 3,
+    generated: 2,
+    selected: 1,
+    images: 5,
+    complete: 1
+  })
   expect(scenes.filter((scene) => isSceneIncomplete(scene, 'missingImages'))).toEqual([scenes[0]])
   expect(scenes.filter((scene) => isSceneIncomplete(scene, 'missingFavorite'))).toEqual(
     scenes.slice(0, 2)

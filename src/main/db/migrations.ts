@@ -365,5 +365,13 @@ export const migrations: ((db: Database.Database) => void)[] = [
   // v21: Optional editable parts; the flattened prompt stays available to older exports.
   (db) => {
     db.exec('ALTER TABLE character_prompts ADD COLUMN prompt_slots_json TEXT')
+  },
+
+  // v22: Asset numbers are strings so leading zeroes and suffixes survive export.
+  (db) => {
+    db.exec(`
+      ALTER TABLE gen_scenes ADD COLUMN asset_code TEXT;
+      ALTER TABLE gen_scenes ADD COLUMN asset_target INTEGER NOT NULL DEFAULT 1;
+    `)
   }
 ]

@@ -1,3 +1,5 @@
+import { DEFAULT_ASSET_TARGET, normalizeAssetCode, readAssetTarget } from './scene-assets'
+
 /** 씬 JSON 가져오기로 들어오는 씬 1개 (없는 필드는 저장할 때 기본값) */
 export interface ImportedScene {
   name?: string
@@ -5,6 +7,8 @@ export interface ImportedScene {
   negativePrompt?: string
   width?: number
   height?: number
+  assetCode?: string | null
+  assetTarget?: number
 }
 
 type Obj = Record<string, unknown>
@@ -46,7 +50,9 @@ export function parseSceneImport(raw: string): ImportedScene[] | null {
       prompt: str(s.prompt) ?? str(s.scenePrompt) ?? '', // NAIS2 파일은 scenePrompt
       negativePrompt: str(s.negativePrompt),
       width: num(s.width),
-      height: num(s.height)
+      height: num(s.height),
+      ...(normalizeAssetCode(s.assetCode) ? { assetCode: normalizeAssetCode(s.assetCode) } : {}),
+      ...(readAssetTarget(s.assetTarget) ? { assetTarget: readAssetTarget(s.assetTarget) } : {})
     }))
   }
 
@@ -92,19 +98,26 @@ function slotCombinations(slots: unknown[]): string[] {
   return results
 }
 
-type ExportedScene = Required<ImportedScene>
+type ExportedScene = Required<Omit<ImportedScene, 'assetCode' | 'assetTarget'>> &
+  Pick<ImportedScene, 'assetCode' | 'assetTarget'>
 
 export function serializeScenes(scenes: readonly ExportedScene[]): string {
   return JSON.stringify(
     {
       version: 1,
-      scenes: scenes.map(({ name, prompt, negativePrompt, width, height }) => ({
-        name,
-        prompt,
-        negativePrompt,
-        width,
-        height
-      }))
+      scenes: scenes.map(
+        ({ name, prompt, negativePrompt, width, height, assetCode, assetTarget }) => ({
+          name,
+          prompt,
+          negativePrompt,
+          width,
+          height,
+          ...(normalizeAssetCode(assetCode) ? { assetCode } : {}),
+          ...(assetTarget && assetTarget !== DEFAULT_ASSET_TARGET && readAssetTarget(assetTarget)
+            ? { assetTarget }
+            : {})
+        })
+      )
     },
     null,
     2

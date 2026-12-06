@@ -47,6 +47,7 @@ import { ReserveCount } from './reserve-count'
 import { ProjectSwitcher } from './project-switcher'
 import { SceneCastDialog } from './scene-cast-dialog'
 import { SceneDetail } from './scene-detail'
+import { SceneAssetOverview } from './scene-asset-overview'
 import { SortableList, SortableRow } from './sortable-list'
 import { Button } from './ui/button'
 import {
@@ -354,6 +355,7 @@ function SceneGrid(): React.JSX.Element {
   const reorder = useScenesStore((s) => s.reorder)
   const t = useT()
 
+  const openScene = useScenesStore((state) => state.select)
   const progress = summarizeSceneProgress(scenes)
 
   // 스크롤 위치 복원 — 마운트 직후 + 씬 목록이 늦게 로드된 경우 한 번 더
@@ -499,14 +501,18 @@ function SceneGrid(): React.JSX.Element {
       </div>
 
       {progress.total > 0 && (
-        <div className="border-b border-line px-3 py-1 text-[12px] text-muted">
-          {t(
-            'ui.sceneProgressSummary',
-            progress.generated,
-            progress.total,
-            progress.selected,
-            progress.images
-          )}
+        <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-1 text-[12px] text-muted">
+          <span>
+            {t(
+              'ui.sceneProgressSummary',
+              progress.generated,
+              progress.total,
+              progress.selected,
+              progress.images,
+              progress.complete
+            )}
+          </span>
+          <SceneAssetOverview scenes={scenes} onOpenScene={openScene} />
         </div>
       )}
 
@@ -647,6 +653,9 @@ function BulkBar(): React.JSX.Element {
       </Button>
       <Button size="sm" variant="ghost" onClick={() => selectIncomplete('missingFavorite')}>
         {t('ui.selectScenesWithoutFavorites')}
+      </Button>
+      <Button size="sm" variant="ghost" onClick={() => selectIncomplete('belowTarget')}>
+        {t('ui.selectScenesBelowAssetTarget')}
       </Button>
       <Button size="sm" variant="ghost" onClick={clearSelection} disabled={disabled}>
         {t('ui.clear')}
@@ -1024,6 +1033,7 @@ const SceneCard = memo(function SceneCard({
                   />
                 ) : (
                   <div className="truncate text-[13px] font-semibold text-white drop-shadow">
+                    {scene.assetCode ? `[${scene.assetCode}] ` : ''}
                     {scene.name}
                   </div>
                 )}

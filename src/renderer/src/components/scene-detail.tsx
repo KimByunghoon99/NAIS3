@@ -14,8 +14,10 @@ import { ImageContextMenu } from './image-context-menu'
 import { Lightbox } from './lightbox'
 import { PromptEditor } from './prompt-editor'
 import { ReserveCount } from './reserve-count'
+import { SceneAssetSettings } from './scene-asset-settings'
 import { Button } from './ui/button'
 import { useT } from '../lib/i18n'
+import { Download } from 'lucide-react'
 
 export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
   const t = useT()
@@ -53,6 +55,20 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
   const sentinelRef = useRef<HTMLDivElement>(null)
   const [cols, setCols] = useState(3)
   const [lightboxIdx, setLightboxIdx] = useState(-1)
+  const [exportingAssets, setExportingAssets] = useState(false)
+  const exportAssets = async (): Promise<void> => {
+    setExportingAssets(true)
+    try {
+      const result = await window.nais.invoke('scenes:exportAssets', { sceneId: scene.id })
+      if (result.canceled) return
+      if (result.missingCode) toast(t('ui.sceneAssetNeedsCode'), 'info')
+      else toast(t('ui.sceneAssetsExportedValue', result.saved, result.skipped), 'success')
+    } catch {
+      toast(t('ui.sceneAssetsExportFailed'), 'error')
+    } finally {
+      setExportingAssets(false)
+    }
+  }
 
   // F1 튐 방지: 스트리밍 마지막 프레임을 붙들었다가 완성본이 로드되면 교체.
   // 스트리밍 시작 시점의 최상단 이미지 id를 기록 → 그와 다른 새 이미지가 로드되면 프레임 해제.
@@ -156,6 +172,7 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
           value={scene.name}
           onChange={(e) => void update(scene.id, { name: e.target.value })}
         />
+        <SceneAssetSettings scene={scene} />
         <ResolutionPicker
           className="w-48"
           disabled={!!source}
@@ -252,6 +269,17 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
           <span className="font-medium text-ink">{t('ui.generatedImages')}</span>
           <span>{t('ui.valueImages', imagesTotal.toLocaleString())}</span>
           <div className="flex-1" />
+          {window.nais.runtime !== 'browser' && scene.assetCode && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="gap-1"
+              disabled={exportingAssets || !scene.hasFavorite}
+              onClick={() => void exportAssets()}
+            >
+              <Download size={14} /> {t('ui.sceneExportPickedAssets')}
+            </Button>
+          )}
           {/* 즐겨찾기만 보기 (N4) */}
           <button
             onClick={() => setFavoritesOnly(!favoritesOnly)}

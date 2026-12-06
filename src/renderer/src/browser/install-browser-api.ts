@@ -57,6 +57,7 @@ import {
 import { browserSearchFacets, filterBrowserImages, filterBrowserLibrary } from './browser-search'
 import { appendBrowserScenes, refreshBrowserSceneGalleries } from './browser-scenes'
 import { parseSceneImport, serializeScenes } from '@shared/scene-transfer'
+import { DEFAULT_ASSET_TARGET, normalizeAssetCode, readAssetTarget } from '@shared/scene-assets'
 
 const listeners = new Map<keyof IpcEventMap, Set<(payload: unknown) => void>>()
 const queue: QueueStatus = { items: [], running: false, delayMs: 600 }
@@ -1435,7 +1436,13 @@ async function mutateScenes(channel: string, request: Record<string, unknown>): 
     }
     if (channel === 'scenes:update') {
       const scene = state.scenes.find((item) => item.id === request.id)
-      if (scene) Object.assign(scene, request.patch)
+      if (scene) {
+        const patch = { ...(request.patch as Partial<BrowserState['scenes'][number]>) }
+        if (patch.assetCode !== undefined) patch.assetCode = normalizeAssetCode(patch.assetCode)
+        if (patch.assetTarget !== undefined)
+          patch.assetTarget = readAssetTarget(patch.assetTarget) ?? DEFAULT_ASSET_TARGET
+        Object.assign(scene, patch)
+      }
       return undefined
     }
     if (channel === 'scenes:duplicate') {

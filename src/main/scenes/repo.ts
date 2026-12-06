@@ -3,6 +3,11 @@ import { showOpenDialog, showSaveDialog } from '../dialogs'
 import { readFileSync, unlinkSync, writeFileSync } from 'fs'
 import { extname, isAbsolute, relative } from 'path'
 import { writeZipFile } from '../zip-writer'
+import {
+  DEFAULT_ASSET_TARGET,
+  normalizeAssetCode,
+  readAssetTarget
+} from '../../shared/scene-assets'
 import { planSceneReservations } from '../../shared/scene-request'
 import type { GenerationQueue } from '../queue/generation-queue'
 import type {
@@ -29,6 +34,8 @@ interface Row {
   height: number
   reserve_count: number
   reserve_json?: string | null
+  asset_code?: string | null
+  asset_target?: number
 }
 
 /** 출연별 예약 내역 파싱 (키 '' = 사이드바) */
@@ -69,6 +76,7 @@ function toScene(
     thumb_size?: number | null
     thumb_path?: string | null
     has_favorite?: number
+    favorite_count?: number
   }
 ): Scene {
   return {
@@ -84,7 +92,12 @@ function toScene(
     thumbnailUrl: storedThumbnailUrl('image', r.thumb_id, r.thumb_created_at, r.thumb_size),
     thumbnailPath: r.thumb_path ?? '',
     imageCount: r.image_count,
-    hasFavorite: r.has_favorite === 1
+    hasFavorite: r.has_favorite === 1,
+    ...(r.favorite_count ? { favoriteCount: r.favorite_count } : {}),
+    ...(r.asset_code ? { assetCode: r.asset_code } : {}),
+    ...(r.asset_target && r.asset_target !== DEFAULT_ASSET_TARGET
+      ? { assetTarget: r.asset_target }
+      : {})
   }
 }
 
@@ -162,7 +175,9 @@ export function listScenes(presetId: number): Scene[] {
   const rows = getDb()
     .prepare(
       `SELECT s.id, s.preset_id, s.name, s.prompt, s.negative_prompt, s.width, s.height, s.reserve_count, s.reserve_json,
+              s.asset_code, s.asset_target,
               (SELECT COUNT(*) FROM images WHERE scene_id = s.id) AS image_count,
+              (SELECT COUNT(*) FROM images WHERE scene_id = s.id AND favorite = 1) AS favorite_count,
               cover.id AS thumb_id,
               cover.created_at AS thumb_created_at,
               length(cover.thumbnail) AS thumb_size,
@@ -181,6 +196,7 @@ export function listScenes(presetId: number): Scene[] {
     thumb_size: number | null
     thumb_path: string | null
     has_favorite: number
+    favorite_count: number
   })[]
   return rows.map(toScene)
 }
@@ -204,12 +220,13 @@ export function getPresetName(id: number): string | null {
 export function getScene(id: number): Scene | null {
   const r = getDb()
     .prepare(
-      `SELECT id, preset_id, name, prompt, negative_prompt, width, height, reserve_count, reserve_json,
-              (SELECT COUNT(*) FROM images WHERE scene_id = ?) AS image_count
-       FROM gen_scenes WHERE id = ?`
+      `SELECT s.*,
+              (SELECT COUNT(*) FROM images WHERE scene_id = s.id) AS image_count,
+              (SELECT COUNT(*) FROM images WHERE scene_id = s.id AND favorite = 1) AS favorite_count
+       FROM gen_scenes s WHERE s.id = ?`
     )
-    .get(id, id) as (Row & { image_count: number }) | undefined
-  return r ? toScene(r) : null
+    .get(id) as (Row & { image_count: number; favorite_count: number }) | undefined
+  return r ? toScene({ ...r, has_favorite: r.favorite_count > 0 ? 1 : 0 }) : null
 }
 
 export function createScene(presetId: number, name: string): number {
@@ -261,7 +278,9 @@ const FIELDS: Record<string, string> = {
   negativePrompt: 'negative_prompt',
   width: 'width',
   height: 'height',
-  reserveCount: 'reserve_count'
+  reserveCount: 'reserve_count',
+  assetCode: 'asset_code',
+  assetTarget: 'asset_target'
 }
 
 export function updateScene(id: number, patch: Record<string, unknown>): void {
@@ -270,7 +289,9 @@ export function updateScene(id: number, patch: Record<string, unknown>): void {
   for (const [key, col] of Object.entries(FIELDS)) {
     if (patch[key] === undefined) continue
     sets.push(`${col} = ?`)
-    values.push(patch[key])
+    if (key === 'assetCode') values.push(normalizeAssetCode(patch[key]))
+    else if (key === 'assetTarget') values.push(readAssetTarget(patch[key]) ?? DEFAULT_ASSET_TARGET)
+    else values.push(patch[key])
   }
   if (sets.length === 0) return
   sets.push(`updated_at = datetime('now')`)
@@ -587,7 +608,7 @@ export function deleteImage(id: number, deleteFile: boolean): void {
 export async function exportScenesJson(presetId: number): Promise<boolean> {
   const scenes = getDb()
     .prepare(
-      'SELECT name, prompt, negative_prompt, width, height FROM gen_scenes WHERE preset_id = ? ORDER BY sort_order, id'
+      'SELECT name, prompt, negative_prompt, width, height, asset_code, asset_target FROM gen_scenes WHERE preset_id = ? ORDER BY sort_order, id'
     )
     .all(presetId) as Row[]
   const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
@@ -602,7 +623,9 @@ export async function exportScenesJson(presetId: number): Promise<boolean> {
     prompt: s.prompt,
     negativePrompt: s.negative_prompt,
     width: s.width,
-    height: s.height
+    height: s.height,
+    assetCode: s.asset_code ?? undefined,
+    assetTarget: s.asset_target
   }))
   writeFileSync(result.filePath, serializeScenes(data), 'utf-8')
   return true
@@ -626,7 +649,7 @@ export async function importScenesJson(
     .get(presetId) as { m: number }
   let order = max.m
   const stmt = db.prepare(
-    'INSERT INTO gen_scenes (preset_id, name, prompt, negative_prompt, width, height, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    'INSERT INTO gen_scenes (preset_id, name, prompt, negative_prompt, width, height, sort_order, asset_code, asset_target) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
   )
   db.transaction(() => {
     for (const s of scenes) {
@@ -637,7 +660,9 @@ export async function importScenesJson(
         s.negativePrompt ?? '',
         s.width ?? 832,
         s.height ?? 1216,
-        ++order
+        ++order,
+        s.assetCode ?? null,
+        s.assetTarget ?? DEFAULT_ASSET_TARGET
       )
     }
   })()

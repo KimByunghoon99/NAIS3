@@ -137,6 +137,7 @@ import {
   importScenesJson,
   exportZip
 } from './scenes/repo'
+import { exportSceneAssets } from './scenes/asset-export'
 import {
   importPromptPresetTexts,
   listPromptPresets,
@@ -596,6 +597,7 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
     }, 600)
     return { restarting: true as const }
   })
+  handle('scenes:exportAssets', ({ sceneId }) => exportSceneAssets(sceneId))
   handle('scenes:list', ({ presetId }) => ({ items: listScenes(presetId) }))
   handle('scenes:create', ({ presetId, name }) => ({ id: createScene(presetId, name) }))
   handle('scenes:get', ({ id }) => ({ scene: getScene(id) }))

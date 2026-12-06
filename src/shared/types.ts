@@ -448,6 +448,9 @@ export interface Scene {
   imageCount: number
   /** 즐겨찾기 보유 여부 — 카드 낙관적 썸네일 교체 억제용 (즐겨찾기가 썸네일 고정) */
   hasFavorite: boolean
+  favoriteCount?: number
+  assetCode?: string | null
+  assetTarget?: number
 }
 
 /** 씬 상세의 생성 이미지 (페이지네이션 단위) */
@@ -852,7 +855,7 @@ export interface IpcInvokeMap {
     req: {
       id: number
       patch: Partial<
-        Pick<Scene, 'name' | 'prompt' | 'negativePrompt' | 'width' | 'height' | 'reserveCount'>
+        Pick<Scene, 'name' | 'prompt' | 'negativePrompt' | 'width' | 'height' | 'reserveCount' | 'assetCode' | 'assetTarget'>
       >
     }
     res: void
@@ -892,6 +895,10 @@ export interface IpcInvokeMap {
   /** 씬 이미지 폴더 열기 (NAIS3_scene/<프리셋>/<씬>) */
   'scenes:openFolder': { req: { sceneId: number }; res: { ok: boolean } }
   /** 씬 JSON 내보내기/불러오기 (파일 다이얼로그, 활성 프리셋 기준) */
+  'scenes:exportAssets': {
+    req: { sceneId: number }
+    res: { saved: number; skipped: number; missingCode?: boolean; canceled?: boolean }
+  }
   'scenes:exportJson': { req: { presetId: number }; res: { saved: boolean } }
   'scenes:importJson': {
     req: { presetId: number }

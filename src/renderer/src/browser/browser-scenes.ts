@@ -25,7 +25,9 @@ export function appendBrowserScenes(
     thumbnail: '',
     thumbnailPath: '',
     imageCount: 0,
-    hasFavorite: false
+    hasFavorite: false,
+    ...(scene.assetCode ? { assetCode: scene.assetCode } : {}),
+    ...(scene.assetTarget ? { assetTarget: scene.assetTarget } : {})
   }))
   state.scenes = [...state.scenes, ...items]
   return items
@@ -38,15 +40,20 @@ export function refreshBrowserSceneGalleries(
   scenes: readonly BrowserScene[],
   images: readonly GalleryImage[]
 ): BrowserScene[] {
-  const galleries = new Map<number, { count: number; cover: GalleryImage }>()
+  const galleries = new Map<number, { count: number; favoriteCount: number; cover: GalleryImage }>()
   for (const image of images) {
     if (image.sceneId === null) continue
     const current = galleries.get(image.sceneId)
     if (!current) {
-      galleries.set(image.sceneId, { count: 1, cover: image })
+      galleries.set(image.sceneId, {
+        count: 1,
+        favoriteCount: image.favorite ? 1 : 0,
+        cover: image
+      })
       continue
     }
     current.count++
+    if (image.favorite) current.favoriteCount++
     if (image.favorite === current.cover.favorite ? image.id > current.cover.id : image.favorite) {
       current.cover = image
     }
@@ -57,6 +64,7 @@ export function refreshBrowserSceneGalleries(
       ...scene,
       imageCount: gallery?.count ?? 0,
       hasFavorite: gallery?.cover.favorite ?? false,
+      favoriteCount: gallery?.favoriteCount ?? 0,
       thumbnail: gallery?.cover.thumbnail ?? '',
       thumbnailPath: gallery?.cover.filePath ?? ''
     }
