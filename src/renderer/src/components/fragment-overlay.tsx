@@ -21,6 +21,7 @@ import { buildDisplayRows } from '../lib/folder-list'
 import { useFragmentsStore } from '../stores/fragments-store'
 import { toast } from '../stores/toast-store'
 import { FragmentNameInput } from './fragment-name-input'
+import { FragmentCombination } from './fragment-combination'
 import { FolderListView } from './folder-list-view'
 import { Button } from './ui/button'
 import { ToolbarIconButton, ToolbarIconGroup } from './ui/toolbar-icon-button'
@@ -184,6 +185,7 @@ export function FragmentOverlay(): React.JSX.Element {
         </Button>
         <span className="text-[13px] font-medium">{t('ui.fragmentPrompts')}</span>
         <span className="font-mono text-[10.5px] text-faint">{items.length}</span>
+        <FragmentCombination />
         <Button
           size="icon"
           variant="ghost"
