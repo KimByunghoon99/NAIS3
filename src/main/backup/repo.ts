@@ -1,3 +1,4 @@
+import { PROJECTS_SETTING } from '../../shared/custom/project-bundle'
 import { randomUUID } from 'crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { extname, join } from 'path'
@@ -101,6 +102,7 @@ export function captureBackupSource(): BackupArchiveSource {
     includedTables: [...BACKUP_TABLES],
     tables,
     mainParams: getSetting('main_params') || null,
+    studioProjects: getSetting(PROJECTS_SETTING) ?? undefined,
     files
   }
 }
@@ -300,6 +302,9 @@ export function restoreBackupDatabase(
       }
       if (typeof database.mainParams === 'string') {
         setSetting('main_params', database.mainParams)
+      }
+      if (database.studioProjects !== undefined) {
+        setSetting(PROJECTS_SETTING, database.studioProjects)
       }
     })
     transaction()

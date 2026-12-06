@@ -36,6 +36,7 @@ export interface BackupDatabaseV1 {
   includedTables: BackupTableName[]
   tables: Partial<Record<BackupTableName, BackupRow[]>>
   mainParams: string | null
+  studioProjects?: string
   files: BackupFile[]
 }
 

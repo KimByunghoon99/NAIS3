@@ -44,6 +44,7 @@ import { askConfirm, askText } from '../stores/dialog-store'
 import { toast } from '../stores/toast-store'
 import { cn } from '../lib/utils'
 import { ReserveCount } from './reserve-count'
+import { ProjectSwitcher } from './project-switcher'
 import { SceneCastDialog } from './scene-cast-dialog'
 import { SceneDetail } from './scene-detail'
 import { SortableList, SortableRow } from './sortable-list'
@@ -415,6 +416,7 @@ function SceneGrid(): React.JSX.Element {
     <div className="flex min-h-0 flex-1 flex-col rounded-xl border border-line bg-surface">
       {/* 툴바 — 한 행: 프리셋 드롭다운 + 아이콘(툴팁) */}
       <div className="flex items-center gap-1 border-b border-line px-2 py-1.5">
+        <ProjectSwitcher />
         <PresetDropdown />
         <CastSelector />
         <div className="mx-1 h-5 w-px bg-line" />

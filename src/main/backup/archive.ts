@@ -1,3 +1,4 @@
+import { readProjectState } from '../../shared/custom/project-bundle'
 import { createHash } from 'crypto'
 import { extname } from 'path'
 import JSZip from 'jszip'
@@ -156,7 +157,14 @@ export async function writeNaisArchive(
       addBuffer(`data/tables/${table}.json`, jsonBuffer(encodedRows), true)
     }
 
-    addBuffer('data/settings.json', jsonBuffer({ mainParams: source.mainParams }), true)
+    addBuffer(
+      'data/settings.json',
+      jsonBuffer({
+        mainParams: source.mainParams,
+        studioProjects: source.studioProjects
+      }),
+      true
+    )
     const manifest: NaisArchiveManifestV1 = {
       format: 'NAIS',
       formatVersion: BACKUP_FORMAT_VERSION,
@@ -229,12 +237,19 @@ export async function readNaisArchive(input: Buffer): Promise<BackupDatabaseV1> 
     return data
   }
 
-  const settings = parseJsonObject<{ mainParams?: unknown }>(
+  const settings = parseJsonObject<{ mainParams?: unknown; studioProjects?: unknown }>(
     await readChecked('data/settings.json'),
     'data/settings.json'
   )
   if (settings.mainParams !== null && typeof settings.mainParams !== 'string') {
     throw new Error('data/settings.json contains invalid mainParams')
+  }
+
+  if (settings.studioProjects !== undefined) {
+    if (typeof settings.studioProjects !== 'string') {
+      throw new Error('data/settings.json contains invalid studioProjects')
+    }
+    readProjectState(settings.studioProjects)
   }
 
   const tables: BackupDatabaseV1['tables'] = {}
@@ -300,6 +315,7 @@ export async function readNaisArchive(input: Buffer): Promise<BackupDatabaseV1> 
     includedTables: [...manifest.tables],
     tables,
     mainParams: settings.mainParams ?? null,
+    ...(settings.studioProjects === undefined ? {} : { studioProjects: settings.studioProjects }),
     files
   }
 }

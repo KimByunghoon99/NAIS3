@@ -24,6 +24,7 @@ interface CharactersState {
   updateCard: (id: number, patch: CharacterCardPatch, maxCharacters?: number) => void
   /** 활성 캐릭터 전체 해제 */
   disableAll: () => void
+  applyProjectCharacters: (ids: readonly number[], maxCharacters: number) => Promise<void>
   /** 선택한 후보 중 한 명을 뽑아 단독 활성화 */
   activateRandom: (candidateIds: ReadonlySet<number>) => CharacterCard | null
   removeCard: (id: number) => void
@@ -100,6 +101,35 @@ export const useCharactersStore = create<CharactersState>((set, get) => ({
     })
     for (const c of enabled)
       void window.nais.invoke('chars:update', { id: c.id, patch: { enabled: false } })
+  },
+
+  applyProjectCharacters: async (ids, maxCharacters) => {
+    const allowed = new Set(ids)
+    let count = 0
+    const changed: { id: number; enabled: boolean }[] = []
+    const items = get().items.map((card) => {
+      const enabled = allowed.has(card.id) && !!card.prompt.trim() && count < maxCharacters
+      if (enabled) count++
+      if (enabled === card.enabled) return card
+      changed.push({ id: card.id, enabled })
+      return { ...card, enabled }
+    })
+    try {
+      await Promise.all(
+        changed.map(({ id, enabled }) =>
+          window.nais.invoke('chars:update', { id, patch: { enabled } })
+        )
+      )
+      // Preserve edits that arrived while the persisted flags were updating.
+      const byId = new Map(items.map(({ id, enabled }) => [id, enabled]))
+      set((state) => ({
+        items: state.items.map((card) => ({ ...card, enabled: byId.get(card.id) ?? card.enabled })),
+        randomCandidateIds: []
+      }))
+    } catch (error) {
+      await get().load()
+      throw error
+    }
   },
 
   activateRandom: (candidateIds) => {

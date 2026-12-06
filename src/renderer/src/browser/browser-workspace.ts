@@ -1,4 +1,5 @@
 import type { BrowserState } from './browser-db'
+import { PROJECTS_SETTING, readProjectState } from '@shared/custom/project-bundle'
 import { normalizeFragmentPath } from '@shared/fragment-path'
 import type { FragmentSource } from '../../../main/fragments/processor'
 
@@ -20,7 +21,13 @@ const WORKSPACE_KEYS = [
   'libraryImages',
   'libraryStacks'
 ] as const satisfies readonly (keyof BrowserState)[]
-const SETTING_KEYS = ['main_params', 'scene_casts', 'prompt_split_enabled', 'ui_language']
+const SETTING_KEYS = [
+  'main_params',
+  'scene_casts',
+  'prompt_split_enabled',
+  'ui_language',
+  PROJECTS_SETTING
+]
 
 type Workspace = Pick<BrowserState, (typeof WORKSPACE_KEYS)[number] | 'settings'>
 
@@ -58,6 +65,8 @@ export function importBrowserWorkspace(state: BrowserState, input: unknown): voi
   if (!data.settings || typeof data.settings !== 'object' || Array.isArray(data.settings))
     throw new Error('Invalid browser backup settings')
   const { workspace } = exportBrowserWorkspace(data)
+  if (workspace.settings[PROJECTS_SETTING] !== undefined)
+    readProjectState(workspace.settings[PROJECTS_SETTING])
   Object.assign(state, workspace, { settings: { ...state.settings, ...workspace.settings } })
 }
 

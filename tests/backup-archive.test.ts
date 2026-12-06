@@ -85,6 +85,26 @@ function fixture(): BackupArchiveSource {
 }
 
 describe('.nais backup archive', () => {
+  it('round trips optional studio project links and accepts older archives', async () => {
+    const studioProjects = JSON.stringify({
+      version: 1,
+      activeId: 'studio',
+      projects: [
+        {
+          id: 'studio',
+          name: 'Portraits',
+          presets: [],
+          imageIds: [],
+          workspace: { scenePresetIds: [3], defaultScenePresetId: 3, characterIds: [7] }
+        }
+      ]
+    })
+    const source = { ...fixture(), studioProjects }
+    const restored = await readNaisArchive(await createNaisArchive(source, '1.0.34'))
+    expect(restored.studioProjects).toBe(studioProjects)
+    const older = await readNaisArchive(await createNaisArchive(fixture(), '1.0.23'))
+    expect(older).not.toHaveProperty('studioProjects')
+  })
   it('round-trips split JSON, blobs, and file assets', async () => {
     const buffer = await createNaisArchive(fixture(), '1.0.23', '2026-08-24T00:00:00.000Z')
     expect(hasZipSignature(buffer)).toBe(true)
