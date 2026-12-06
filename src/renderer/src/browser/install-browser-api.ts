@@ -25,6 +25,7 @@ import {
 } from '@shared/generation-delay'
 import { freeBgRemovalFailureMessage } from '@shared/free-bg-removal'
 import { FinishedQueueLog, queueItemSnapshot } from '@shared/queue-status'
+import { generationRequestCharge } from '@shared/anlas-guard'
 import { summarizeProduction } from '@shared/production-stats'
 import { emptyWorkspaceCounts } from '@shared/workspace-counts'
 import { isLang, translate, type Lang } from '@shared/i18n'
@@ -312,6 +313,12 @@ async function runQueue(): Promise<void> {
             ])
           )
         }
+        const estimatedAnlas = before.tier && item.request.sceneId != null
+          ? generationRequestCharge(
+              item.request, before, selectedCharRefs.map((ref) => ref.refType),
+              selectedVibes.length, selectedVibes.filter((vibe) => !vibeEncodingFor(vibe)).length
+            ).cost
+          : undefined
         const generationStarted = performance.now()
         const result = await gateway<{
           base64: string
@@ -348,7 +355,7 @@ async function runQueue(): Promise<void> {
             const payload = JSON.parse(payloadJson)
             payloadJson = JSON.stringify({
               ...payload,
-              nais3: { ...payload?.nais3, artistProfileName, generationMs }
+              nais3: { ...payload?.nais3, artistProfileName, generationMs, estimatedAnlas }
             })
           } catch {
             // Keep the image even when local metadata cannot be augmented.

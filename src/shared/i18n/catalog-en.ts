@@ -255,6 +255,7 @@ export const EN = {
   'ui.studioStatsModel': 'Model',
   'ui.studioStatsArtist': 'Artist profile',
   'ui.studioStatsSummaryValue': '{0} generated · {1} picked · {2} scenes with images',
+  'ui.studioStatsEstimatedAnlas': 'Estimated Anlas: {0} ({1} recorded)',
   'ui.studioStatsDuration': 'Average generation request: {0} s ({1} recorded)',
   'ui.studioStatsGlobalAnlas': 'Anlas across all activity: {0} today · {1} this week',
   'ui.sceneAssetOverview': 'Asset progress',

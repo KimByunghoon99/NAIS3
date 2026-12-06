@@ -2,13 +2,18 @@ import {
   directorAugmentCost,
   directorAugmentEstimateInput,
   estimateAnlas,
+  effectiveGenerationStrength,
+  isOpusUsageDepleted,
   opusFreeMisses,
   UPSCALE_ANLAS_COST,
   type AnlasEstimateInput,
   type OpusFreeMiss
 } from './anlas'
 import { translate, type MessageId } from './i18n'
-import type { DirectorMethod } from './types'
+import type { CharRefType, DirectorMethod, GenerationRequest, OpusUsageStatus, SubscriptionInfo } from './types'
+import { inpaintingModelFor } from './nai-models'
+import { snapNaiResolution } from './nai-resolution'
+import { referencesSentFor, sentReferenceCount } from './precise-reference'
 
 /**
  * 무료 범위 지킴이 — "무료가 아니면 생성하지 않기"와 "하루 Anlas 상한".
@@ -99,6 +104,53 @@ export function generationCharge(input: AnlasEstimateInput, tierKnown = true): A
   if (estimate.vibeEncoding > 0) reasons.push('vibeEncoding')
   if (estimate.vibeGeneration > 0) reasons.push('multiVibe')
   return { cost: estimate.total, reasons }
+}
+
+export function generationRequestCharge(
+  request: GenerationRequest,
+  balance: { tier: SubscriptionInfo['tier'] | null; usage?: OpusUsageStatus; expired?: boolean },
+  referenceTypes: CharRefType[],
+  vibeCount: number,
+  unencodedVibes: number
+): AnlasCharge {
+  const source = request.source
+  const size = source
+    ? snapNaiResolution(request.width, request.height)
+    : { width: request.width, height: request.height }
+  const model =
+    source?.maskBase64 && !request.model.includes('inpainting')
+      ? inpaintingModelFor(request.model)
+      : request.model
+  // 생성 파이프라인과 같이, 보낼 모델 기준으로 실제 전송될 레퍼런스만 센다
+  const hasMask = Boolean(source?.maskBase64)
+  const charRefCount = referencesSentFor(model, hasMask)
+    ? sentReferenceCount(
+        referenceTypes,
+        model,
+        hasMask
+      )
+    : 0
+  return generationCharge(
+    {
+      model,
+      width: size.width,
+      height: size.height,
+      steps: request.steps,
+      strength: effectiveGenerationStrength(
+        Boolean(source),
+        Boolean(source?.maskBase64),
+        source?.strength
+      ),
+      charRefCount,
+      isOpus: balance.tier === 'opus',
+      // 게이지를 모르면 undefined → V5는 유료로 본다
+      opusUsageExhausted: balance.usage ? (balance.expired || (balance.tier === 'opus' && isOpusUsageDepleted(balance.usage))) : undefined,
+      batchCount: 1,
+      vibeCount,
+      unencodedVibes
+    },
+    balance.tier !== null
+  )
 }
 
 export function directorCharge(

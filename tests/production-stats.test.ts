@@ -50,3 +50,12 @@ it('averages only successful generations with recorded durations', () => {
     generated: 4, averageGenerationMs: 2250, timedGenerations: 2
   })
 })
+
+it('sums estimated costs and counts valid zero-cost generations', () => {
+  const rows = [0, 7, null, -2, 1.5].map((estimatedAnlas) => ({
+    favorite: false,
+    sceneId: 1,
+    payloadJson: JSON.stringify({ nais3: { estimatedAnlas } })
+  }))
+  expect(summarizeProduction(rows)).toMatchObject({ estimatedAnlas: 7, pricedGenerations: 2 })
+})

@@ -253,6 +253,7 @@ export const KO = {
   'ui.studioStatsModel': '모델',
   'ui.studioStatsArtist': '작조',
   'ui.studioStatsSummaryValue': '생성 {0}장 · 채택 {1}장 · 이미지가 있는 씬 {2}개',
+  'ui.studioStatsEstimatedAnlas': '예상 Anlas {0} (기록 {1}건)',
   'ui.studioStatsDuration': '평균 생성 요청 시간 {0}초 (기록 {1}건)',
   'ui.studioStatsGlobalAnlas': '전체 작업 기록 기준 Anlas · 오늘 {0} · 이번 주 {1}',
   'ui.sceneAssetOverview': '에셋 현황',

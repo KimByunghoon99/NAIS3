@@ -34,7 +34,7 @@ import {
   previewNaiAccountForGeneration,
   requestUsesV5Usage
 } from './nai/account-router'
-import { enforceGenerationGuard } from './nai/anlas-guard'
+import { enforceGenerationGuard, requestCharge } from './nai/anlas-guard'
 import { localPromptMetadata } from './nai/payload'
 import { initSearchIndex, startSearchBackfill } from './search/indexer'
 import { prepareCharRefs, prepareVibes } from './refs/prepare'
@@ -218,6 +218,12 @@ const startup = app.whenReady().then(async () => {
     await enforceGenerationGuard(rawRequest, selection.account, selection.balance)
     commitNaiAccountSelection(selection)
     const token = selection.account.token
+    const projectBalance = rawRequest.sceneId != null
+      ? selection.balance ?? await fetchAnlasBalance(token)
+      : undefined
+    const estimatedAnlas = projectBalance?.tier
+      ? requestCharge(rawRequest, projectBalance).cost
+      : undefined
     if (selection.rotated) {
       broadcast('nai:accountChanged', {
         accountId: selection.account.id,
@@ -346,6 +352,7 @@ const startup = app.whenReady().then(async () => {
           localMetadata,
           characterNames,
           generationMs,
+          estimatedAnlas,
           artistProfileName: request.artistProfileName
         })
       : // 씬 생성은 씬루트/<프리셋>/<씬 이름>/에 모아 저장 (NAIS2와 동일 계층)
@@ -362,6 +369,7 @@ const startup = app.whenReady().then(async () => {
           localMetadata,
           characterNames,
           generationMs,
+          estimatedAnlas,
           artistProfileName: request.artistProfileName
         })
 

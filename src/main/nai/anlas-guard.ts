@@ -1,23 +1,19 @@
-import { effectiveGenerationStrength } from '../../shared/anlas'
 import {
   anlasGuardEnabled,
   checkAnlasGuard,
   formatAnlasGuardBlock,
-  generationCharge,
+  generationRequestCharge,
   readAnlasGuardSettings,
   type AnlasCharge,
   type AnlasGuardSettings
 } from '../../shared/anlas-guard'
-import { inpaintingModelFor, modelCapabilities } from '../../shared/nai-models'
-import { snapNaiResolution } from '../../shared/nai-resolution'
+import { modelCapabilities } from '../../shared/nai-models'
 import type { CharRefType, GenerationRequest } from '../../shared/types'
 import { getSetting } from '../db/settings'
 import { t } from '../i18n'
 import { charRefRowsByIds, enabledCharRefRows, enabledVibeRows, vibeRowsByIds } from '../refs/repo'
-import { referencesSentFor, sentReferenceCount } from '../../shared/precise-reference'
 import { getVibeEncoding } from '../refs/vibe-encoding-cache'
 import {
-  isOpusUsageExhausted,
   previewNaiAccountForGeneration,
   requestUsesV5Usage,
   type NaiAccountBalance
@@ -64,45 +60,10 @@ export function requestCharge(
     encoded.add(key)
     unencodedVibes++
   }
-  const source = request.source
-  const size = source
-    ? snapNaiResolution(request.width, request.height)
-    : { width: request.width, height: request.height }
-  const model =
-    source?.maskBase64 && !request.model.includes('inpainting')
-      ? inpaintingModelFor(request.model)
-      : request.model
-  // 생성 파이프라인과 같이, 보낼 모델 기준으로 실제 전송될 레퍼런스만 센다
-  const hasMask = Boolean(source?.maskBase64)
-  const charRefCount = referencesSentFor(model, hasMask)
-    ? sentReferenceCount(
-        (request.charRefIds ? charRefRowsByIds(request.charRefIds) : enabledCharRefRows()).map(
-          (row) => row.refType as CharRefType
-        ),
-        model,
-        hasMask
-      )
-    : 0
-  return generationCharge(
-    {
-      model,
-      width: size.width,
-      height: size.height,
-      steps: request.steps,
-      strength: effectiveGenerationStrength(
-        Boolean(source),
-        Boolean(source?.maskBase64),
-        source?.strength
-      ),
-      charRefCount,
-      isOpus: balance.tier === 'opus',
-      // 게이지를 모르면 undefined → V5는 유료로 본다
-      opusUsageExhausted: balance.usage ? isOpusUsageExhausted(balance) : undefined,
-      batchCount: 1,
-      vibeCount: vibeRows.length,
-      unencodedVibes
-    },
-    balance.tier !== null
+  const refs = request.charRefIds ? charRefRowsByIds(request.charRefIds) : enabledCharRefRows()
+  return generationRequestCharge(
+    request, balance, refs.map((row) => row.refType as CharRefType),
+    vibeRows.length, unencodedVibes
   )
 }
 

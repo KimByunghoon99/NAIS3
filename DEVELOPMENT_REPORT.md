@@ -1,4 +1,4 @@
-version: v4 | updated: 2026-12-06 | owner: Codex | status: LATEST
+version: v5 | updated: 2026-12-06 | owner: Codex | status: LATEST
 
 # NAIS3 개발 기록
 
@@ -43,4 +43,4 @@ version: v4 | updated: 2026-12-06 | owner: Codex | status: LATEST
 - Node와 웹 타입 검사, Vitest 1,903개, SQLite 136개 통과. Electron 프로덕션 컴파일 통과.
 - SlimSAM은 고정 모델 버전으로 다운로드한다. 영역 추천은 Windows Electron에서 WebGPU 또는 WASM으로 실행된다. 분류 예시는 기기에 저장하고 결과는 사용자가 확인해 적용한다.
 - 실제 NovelAI 유료 호출, R2 버킷 쓰기, Windows 설치 패키지 실행은 확인하지 않았다. GitHub 푸시는 하지 않았다.
-- 자동 가림은 아홉 지점의 후보에서 사용자 예시에 맞는 영역을 찾고 미리보기를 제공한다. SAM 모델은 고정 버전을 쓰며 가림 취향 분류에만 예시를 사용한다. 제작 통계에서 작품별 Anlas와 처리 시간은 집계하지 않는다.
+- 자동 가림은 아홉 지점의 후보에서 사용자 예시에 맞는 영역을 찾고 미리보기를 제공한다. SAM 모델은 고정 버전을 쓰며 가림 취향 분류에만 예시를 사용한다. 새 작품 이미지부터 평균 생성 요청 시간과 예상 Anlas를 기록한다. 기존 이미지, 구독 확인에 실패한 비용 기록, 외부 요청의 사용량은 작품별 추정에 포함되지 않는다.

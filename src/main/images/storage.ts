@@ -146,6 +146,7 @@ export async function saveEphemeralImage(input: {
   characterNames?: string[]
   artistProfileName?: string
   generationMs?: number
+  estimatedAnlas?: number
 }): Promise<SavedImage> {
   const ext = input.format ?? 'png'
   const filePath = `${MEMORY_PREFIX}${randomUUID()}.${ext}`
@@ -175,7 +176,8 @@ export async function saveEphemeralImage(input: {
         input.localMetadata,
         input.characterNames,
         input.artistProfileName,
-        input.generationMs
+        input.generationMs,
+        input.estimatedAnlas
       )
     )
   indexImage(Number(result.lastInsertRowid))
@@ -221,6 +223,7 @@ export async function saveGeneratedImage(input: {
   characterNames?: string[]
   artistProfileName?: string
   generationMs?: number
+  estimatedAnlas?: number
 }): Promise<SavedImage> {
   const now = new Date()
   // 여기 오면 항상 실제 폴더에 저장한다. 자동저장 OFF의 "저장 안 함" 판정은
@@ -289,7 +292,8 @@ export async function saveGeneratedImage(input: {
           input.localMetadata,
           input.characterNames,
           input.artistProfileName,
-          input.generationMs
+          input.generationMs,
+          input.estimatedAnlas
         ),
         (input.resolveSceneId ? input.resolveSceneId() : input.sceneId) ?? null
       ) as { id: number; scene_id: number | null }
@@ -329,12 +333,14 @@ function payloadWithLocalMetadata(
   localMetadata?: Pick<ImageMetadata, 'promptParts'>,
   characterNames?: string[],
   artistProfileName?: string,
-  generationMs?: number
+  generationMs?: number,
+  estimatedAnlas?: number
 ): string {
   const names = (characterNames ?? []).map((n) => n.trim()).filter(Boolean)
-  if (!localMetadata && names.length === 0 && !artistProfileName && generationMs === undefined) return sentPayload
+  if (!localMetadata && names.length === 0 && !artistProfileName && generationMs === undefined && estimatedAnlas === undefined) return sentPayload
   const nais3 = {
     ...localMetadata,
+    ...(estimatedAnlas !== undefined ? { estimatedAnlas } : {}),
     ...(generationMs !== undefined ? { generationMs } : {}),
     ...(names.length > 0 ? { characterNames: names } : {}),
     ...(artistProfileName ? { artistProfileName } : {})

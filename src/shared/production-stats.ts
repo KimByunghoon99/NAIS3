@@ -18,6 +18,8 @@ export interface ProductionStats {
   scenesWithImages: number
   averageGenerationMs?: number
   timedGenerations?: number
+  estimatedAnlas?: number
+  pricedGenerations?: number
   models: ProductionGroup[]
   artStyles: ProductionGroup[]
 }
@@ -35,6 +37,8 @@ export function summarizeProduction(rows: Iterable<ProductionImageRow>): Product
   let picked = 0
   let duration = 0
   let timed = 0
+  let estimatedAnlas = 0
+  let pricedGenerations = 0
   const scenes = new Set<number>()
   const models = new Map<string, ProductionGroup>()
   const artStyles = new Map<string, ProductionGroup>()
@@ -45,6 +49,11 @@ export function summarizeProduction(rows: Iterable<ProductionImageRow>): Product
     if (item.sceneId !== null) scenes.add(item.sceneId)
     try {
       const payload = JSON.parse(item.payloadJson ?? '')
+      const cost = payload?.nais3?.estimatedAnlas
+      if (typeof cost === 'number' && Number.isSafeInteger(cost) && cost >= 0) {
+        estimatedAnlas += cost
+        pricedGenerations++
+      }
       const ms = payload?.nais3?.generationMs
       if (typeof ms === 'number' && Number.isFinite(ms) && ms >= 0) {
         duration += ms
@@ -67,6 +76,7 @@ export function summarizeProduction(rows: Iterable<ProductionImageRow>): Product
     generated,
     picked,
     scenesWithImages: scenes.size,
+    ...(pricedGenerations ? { estimatedAnlas, pricedGenerations } : {}),
     ...(timed ? { averageGenerationMs: Math.round(duration / timed), timedGenerations: timed } : {}),
     models: sorted(models),
     artStyles: sorted(artStyles)
