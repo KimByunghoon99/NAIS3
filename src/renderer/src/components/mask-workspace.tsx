@@ -1,9 +1,11 @@
-import { smoothBinaryMask } from '@shared/mask-copy'
+import { smoothBinaryMask, type MaskFill } from '@shared/mask-copy'
 import type { MessageId } from '@shared/i18n'
 import {
   Check,
   Circle,
+  ChevronDown,
   Eraser,
+  Eye,
   Maximize2,
   PaintBucket,
   Paintbrush,
@@ -19,6 +21,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent
@@ -32,6 +35,7 @@ import { Slider } from './ui/slider'
 import { Switch } from './ui/switch'
 import { useImageViewport } from '../lib/image-viewport'
 import { ZoomControls } from './image-viewport'
+import { MaskToolbar } from './mask-toolbar'
 
 type MaskTool = 'brush' | 'erase' | 'rectangle'
 type MaskPattern = 'solid' | 'diagonal' | 'crosshatch' | 'dots' | 'grid' | 'checker'
@@ -47,7 +51,7 @@ type MaskAction =
   | { type: 'rectangle'; start: Point; end: Point }
   | { type: 'fill' }
   | { type: 'clear' }
-  | { type: 'smooth' }
+  | { type: 'smooth'; strength: number }
   | { type: 'snapshot'; image: ImageData }
 
 const MASK_COLORS = [
@@ -71,6 +75,7 @@ export function MaskWorkspace({
   initialMaskBase64,
   assistedMaskBase64,
   suggestedMaskBase64,
+  previewFill,
   labeledActions = false,
   onConfirm,
   onCancel,
@@ -84,6 +89,7 @@ export function MaskWorkspace({
   initialMaskBase64?: string
   assistedMaskBase64?: string
   suggestedMaskBase64?: string
+  previewFill?: MaskFill
   labeledActions?: boolean
   onConfirm: (maskBase64: string) => void
   onCancel?: () => void
@@ -132,6 +138,19 @@ export function MaskWorkspace({
   const [maskOpacity, setMaskOpacity] = useState(50)
   const [maskBorder, setMaskBorder] = useState(true)
   const [maskPattern, setMaskPattern] = useState<MaskPattern>('solid')
+  const curveStrengthId = useId()
+  const [curveStrength, setCurveStrength] = useState(12)
+  const [curveOpen, setCurveOpen] = useState(false)
+  const [curvePreview, setCurvePreview] = useState(true)
+  const [opaquePreview, setOpaquePreview] = useState(false)
+  const presentationColor =
+    previewFill && (opaquePreview || (curveOpen && curvePreview))
+      ? previewFill === 'white'
+        ? '#ffffff'
+        : '#000000'
+      : undefined
+
+  const [curveChanges, setCurveChanges] = useState<number>()
 
   const renderDisplay = useCallback((): void => {
     const source = dataCanvas.current
@@ -149,16 +168,17 @@ export function MaskWorkspace({
       cached.image.data.fill(0)
     }
     const output = cached.image
-    const [red, green, blue] = hexToRgb(maskColor)
+    const [red, green, blue] = hexToRgb(presentationColor ?? maskColor)
     const src = sourceData.data
+    if (curveOpen && curvePreview) smoothBinaryMask(src, width, height, curveStrength)
     const dst = output.data
 
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         const i = (y * width + x) * 4
         if (src[i + 3] <= 20) continue
-        const edge = maskBorder && isMaskEdge(src, width, height, x, y)
-        const patterned = patternAt(maskPattern, x, y)
+        const edge = !presentationColor && maskBorder && isMaskEdge(src, width, height, x, y)
+        const patterned = presentationColor || patternAt(maskPattern, x, y)
         dst[i] = edge ? 255 : red
         dst[i + 1] = edge ? 255 : green
         dst[i + 2] = edge ? 220 : blue
@@ -166,7 +186,17 @@ export function MaskWorkspace({
       }
     }
     ctx.putImageData(output, 0, 0)
-  }, [height, maskBorder, maskColor, maskPattern, width])
+  }, [
+    curveOpen,
+    curvePreview,
+    curveStrength,
+    height,
+    maskBorder,
+    maskColor,
+    maskPattern,
+    presentationColor,
+    width
+  ])
 
   // 데이터 캔버스를 초기 마스크 + 확정 기록 + 진행 중인 획 순서로 다시 그린다.
   // 평소엔 새 동작만 덧그리므로, 획 도중에 기록이 바뀌거나 초기 마스크가 늦게 도착하면
@@ -263,8 +293,9 @@ export function MaskWorkspace({
       window.nais.invoke('settings:get', { key: 'inpaint_mask_color' }),
       window.nais.invoke('settings:get', { key: 'inpaint_mask_opacity' }),
       window.nais.invoke('settings:get', { key: 'inpaint_mask_pattern' }),
-      window.nais.invoke('settings:get', { key: 'inpaint_mask_border' })
-    ]).then(([size, shape, color, opacity, pattern, border]) => {
+      window.nais.invoke('settings:get', { key: 'inpaint_mask_border' }),
+      window.nais.invoke('settings:get', { key: 'inpaint_mask_curve_strength' })
+    ]).then(([size, shape, color, opacity, pattern, border, strength]) => {
       if (size.value) setBrushSize(clamp(Number(size.value), 2, 512))
       if (shape.value === 'round' || shape.value === 'square') setBrushShape(shape.value)
       if (color.value && MASK_COLORS.includes(color.value)) setMaskColor(color.value)
@@ -272,6 +303,8 @@ export function MaskWorkspace({
       if (pattern.value && MASK_PATTERNS.includes(pattern.value as MaskPattern))
         setMaskPattern(pattern.value as MaskPattern)
       if (border.value) setMaskBorder(border.value === 'true')
+      if (strength.value && Number.isInteger(Number(strength.value)))
+        setCurveStrength(clamp(Number(strength.value), 1, 32))
     })
   }, [])
 
@@ -307,7 +340,8 @@ export function MaskWorkspace({
     setBrushSize(value)
     persist('inpaint_brush', value)
   }
-  function pushAction(action: MaskAction): void {
+  function pushAction(action: MaskAction, alreadyApplied = false): void {
+    if (action.type !== 'smooth') setCurveChanges(undefined)
     onDirtyChange?.(true)
     actions.current = actions.current.slice(0, historyIndex.current)
     actions.current.push(action)
@@ -319,19 +353,35 @@ export function MaskWorkspace({
     }
     const canvas = dataCanvas.current
     if (canvas) {
-      applyAction(canvas.getContext('2d', { willReadFrequently: true })!, action, width, height)
+      if (!alreadyApplied)
+        applyAction(canvas.getContext('2d', { willReadFrequently: true })!, action, width, height)
       setHistoryVersion((version) => version + 1)
     }
   }
+  function smoothMask(): void {
+    const context = dataCanvas.current?.getContext('2d', { willReadFrequently: true })
+    if (!context || activeStroke.current || activeRectangle.current) return
+    const image = context.getImageData(0, 0, width, height)
+    const changed = smoothBinaryMask(image.data, width, height, curveStrength)
+    setCurveChanges(changed)
+    if (changed) {
+      context.putImageData(image, 0, 0)
+      pushAction({ type: 'smooth', strength: curveStrength }, true)
+    }
+    setCurveOpen(false)
+  }
+
   function undo(): void {
     if (historyIndex.current <= 0) return
     historyIndex.current--
+    setCurveChanges(undefined)
     onDirtyChange?.(historyIndex.current > 0)
     replayHistory()
   }
   function redo(): void {
     if (historyIndex.current >= actions.current.length) return
     historyIndex.current++
+    setCurveChanges(undefined)
     onDirtyChange?.(true)
     replayHistory()
   }
@@ -423,7 +473,7 @@ export function MaskWorkspace({
     const ctx = dataCanvas.current?.getContext('2d', { willReadFrequently: true })
     if (ctx) applyStrokeSegment(ctx, action, point, point)
     const display = maskCanvasRef.current?.getContext('2d')
-    if (display) applyStrokeSegment(display, action, point, point, maskColor)
+    if (display) applyStrokeSegment(display, action, point, point, presentationColor ?? maskColor)
     cancelPendingCursor()
     drawCursorNow(point)
   }
@@ -439,7 +489,8 @@ export function MaskWorkspace({
         const ctx = dataCanvas.current?.getContext('2d', { willReadFrequently: true })
         if (ctx) applyStrokeSegment(ctx, action, previous, point)
         const display = maskCanvasRef.current?.getContext('2d')
-        if (display) applyStrokeSegment(display, action, previous, point, maskColor)
+        if (display)
+          applyStrokeSegment(display, action, previous, point, presentationColor ?? maskColor)
       }
     }
     scheduleCursor(point)
@@ -455,6 +506,7 @@ export function MaskWorkspace({
     } else if (activeStroke.current) {
       const action = activeStroke.current
       activeStroke.current = null
+      setCurveChanges(undefined)
       onDirtyChange?.(true)
       actions.current = actions.current.slice(0, historyIndex.current)
       actions.current.push(action)
@@ -502,7 +554,7 @@ export function MaskWorkspace({
             width={width}
             height={height}
             className="pointer-events-none absolute inset-0 h-full w-full"
-            style={{ opacity: maskOpacity / 100 }}
+            style={{ opacity: presentationColor ? 1 : maskOpacity / 100 }}
           />
           {suggestedMaskBase64 && (
             <div
@@ -549,7 +601,7 @@ export function MaskWorkspace({
         />
       </div>
 
-      <div className="absolute bottom-4 left-1/2 z-30 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-1 overflow-x-auto rounded-xl border border-line bg-surface/95 p-1.5 shadow-xl backdrop-blur no-scrollbar">
+      <MaskToolbar>
         <ToolButton
           active={tool === 'brush'}
           title={t('ui.maskBrushShortcut')}
@@ -638,13 +690,68 @@ export function MaskWorkspace({
         >
           <Trash2 size={17} />
         </ToolButton>
-        {onAssist && (
+        {(labeledActions || onAssist) && (
+          <div className="flex shrink-0 items-center">
+            <ToolButton active={false} title={t('ui.localMaskSmooth')} onClick={smoothMask}>
+              <Spline size={15} />
+            </ToolButton>
+            <Popover open={curveOpen} onOpenChange={setCurveOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-8 w-5 shrink-0"
+                  aria-label={t('ui.maskCurveStrength')}
+                  title={t('ui.maskCurveStrength')}
+                >
+                  <ChevronDown size={13} />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="center" side="top" className="w-64 space-y-3 p-3">
+                <label
+                  className="flex items-center justify-between text-[12px]"
+                  htmlFor={curveStrengthId}
+                >
+                  {t('ui.maskCurveStrength')}
+                  <span className="tabular-nums text-muted">{curveStrength} px</span>
+                </label>
+                <Slider
+                  id={curveStrengthId}
+                  min={1}
+                  max={32}
+                  step={1}
+                  value={[curveStrength]}
+                  onValueChange={([value]) => setCurveStrength(value)}
+                  onValueCommit={([value]) => persist('inpaint_mask_curve_strength', value)}
+                />
+                <label className="flex items-center justify-between text-[12px]">
+                  {t('ui.localMaskPreview')}
+                  <Switch checked={curvePreview} onCheckedChange={setCurvePreview} />
+                </label>
+                <Button size="sm" className="w-full" onClick={smoothMask}>
+                  {t('ui.directorApply')}
+                </Button>
+              </PopoverContent>
+            </Popover>
+            {curveChanges !== undefined && (
+              <span
+                role="status"
+                title={t('ui.maskCurveChanged', curveChanges)}
+                aria-label={t('ui.maskCurveChanged', curveChanges)}
+                className="px-1 text-[11px] tabular-nums text-muted"
+              >
+                {curveChanges.toLocaleString()} px
+              </span>
+            )}
+          </div>
+        )}
+        {previewFill && (
           <ToolButton
-            active={false}
-            title={t('ui.localMaskSmooth')}
-            onClick={() => pushAction({ type: 'smooth' })}
+            active={opaquePreview}
+            title={t('ui.maskCurveShowFill')}
+            onClick={() => setOpaquePreview((value) => !value)}
           >
-            <Spline size={15} />
+            <Eye size={15} />
           </ToolButton>
         )}
         <ToolButton active={false} title={t('ui.inpaintFitToView')} onClick={resetView}>
@@ -691,7 +798,7 @@ export function MaskWorkspace({
         >
           <Check size={14} /> {t(labeledActions ? 'ui.maskSaveDraft' : 'ui.directorApply')}
         </Button>
-      </div>
+      </MaskToolbar>
     </div>
   )
 }
@@ -826,7 +933,7 @@ function applyAction(
   if (action.type === 'snapshot') context.putImageData(action.image, 0, 0)
   else if (action.type === 'smooth') {
     const image = context.getImageData(0, 0, width, height)
-    smoothBinaryMask(image.data, width, height)
+    smoothBinaryMask(image.data, width, height, action.strength)
     context.putImageData(image, 0, 0)
   } else if (action.type === 'clear') context.clearRect(0, 0, width, height)
   else if (action.type === 'fill') {

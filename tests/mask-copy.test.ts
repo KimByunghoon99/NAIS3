@@ -42,3 +42,23 @@ it('antialiases just outside the mask without revealing pixels inside the cover'
   expect(result.pixels[4]).toBeLessThan(result.pixels[0])
   expect(result.covered).toBe(1)
 })
+
+it('uses a wider curve adjustment to round steps in the contour and remove thin artifacts', () => {
+  const width = 128
+  const height = 128
+  const input = new Uint8ClampedArray(width * height * 4)
+  const alpha = (x: number, y: number): number => (y * width + x) * 4 + 3
+  for (let x = 32; x <= 96; x++) {
+    const base = 95 + (Math.floor(x / 4) % 2 ? 7 : 0)
+    for (let y = 29; y <= base; y++) input[alpha(x, y)] = 255
+  }
+  for (let y = 10; y < 20; y++) input[alpha(66, y)] = 255
+  const light = input.slice()
+  const strong = input.slice()
+  const lightChanges = smoothBinaryMask(light, width, height, 1)
+  const strongChanges = smoothBinaryMask(strong, width, height, 12)
+  expect(strongChanges).toBeGreaterThan(lightChanges + 120)
+  expect(strong[alpha(64, 62)]).toBe(255)
+  expect(strong[alpha(66, 14)]).toBe(0)
+  expect(strong[alpha(32, 29)]).toBe(0)
+})

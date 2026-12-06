@@ -307,6 +307,7 @@ export function LocalMaskEditor({
             initialMaskBase64={workingMask ?? layer?.maskBase64}
             assistedMaskBase64={assistedMask}
             suggestedMaskBase64={suggestedMaskBase64}
+            previewFill={fill}
             labeledActions
             onAssist={
               window.nais.runtime === 'browser'
