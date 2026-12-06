@@ -183,6 +183,8 @@ export const ZH_CN = {
   'ui.reviewUndo': '撤销审核',
   'ui.reviewUnmarked': '未审核',
   'ui.reviewSaveFailed': '无法保存审核状态。',
+  'ui.regionSearch': '按样例查找遮盖区域',
+  'ui.regionSearchEmpty': '没有区域与保存的样例匹配。',
   'ui.regionTeachCover': '学习遮盖',
   'ui.regionTeachKeep': '学习保留',
   'ui.regionResetExamples': '清除本地样例（{0}）',

@@ -88,7 +88,11 @@ export function RegionAssist({
     context.putImageData(pixels, 0, 0)
   }, [result])
 
-  const run = async (target: Device): Promise<Suggestion> => {
+  const canSearch = !!examples && ['cover', 'keep'].every((label) =>
+    examples.filter((example) => example.label === label).length >= 2
+  )
+
+  const run = async (target: Device, automatic: boolean): Promise<Suggestion> => {
     await window.nais.invoke('models:prepareRegion', { device: target })
     if (!live.current) throw new Error('Region editor closed')
     worker.current ??= new Worker(new URL('../lib/region-assist.worker.ts', import.meta.url), {
@@ -112,20 +116,21 @@ export function RegionAssist({
         if (worker.current === instance) worker.current = null
         reject(new Error('Region inference worker failed'))
       }
-      instance.postMessage({ device: target, base64, points })
+      instance.postMessage({ device: target, base64, points, examples: automatic ? examples : undefined })
     })
   }
 
-  const suggest = async (): Promise<void> => {
-    if (!points.some((point) => point.include)) return
+  const suggest = async (automatic = false): Promise<void> => {
+    if (automatic ? !canSearch : !points.some((point) => point.include)) return
     setBusy(true)
     setResult(null)
     try {
       if ('gpu' in navigator) {
         try {
-          const mask = await run('webgpu')
+          const mask = await run('webgpu', automatic)
           if (live.current) {
-            setResult(mask)
+            if (automatic && !mask.data.some(Boolean)) toast(t('ui.regionSearchEmpty'), 'info')
+            else setResult(mask)
             setDevice('webgpu')
           }
           return
@@ -133,9 +138,10 @@ export function RegionAssist({
           if (!live.current) return
         }
       }
-      const mask = await run('wasm')
+      const mask = await run('wasm', automatic)
       if (live.current) {
-        setResult(mask)
+        if (automatic && !mask.data.some(Boolean)) toast(t('ui.regionSearchEmpty'), 'info')
+        else setResult(mask)
         setDevice('wasm')
       }
     } catch {
@@ -209,6 +215,9 @@ export function RegionAssist({
           onClick={() => void suggest()}
         >
           {t(busy ? 'ui.regionAssistRunning' : 'ui.regionAssistRun')}
+        </Button>
+        <Button variant="ghost" disabled={busy || saving || !canSearch} onClick={() => void suggest(true)}>
+          {t('ui.regionSearch')}
         </Button>
         <Button
           variant="ghost"

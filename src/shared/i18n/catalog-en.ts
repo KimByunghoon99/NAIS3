@@ -187,6 +187,8 @@ export const EN = {
   'ui.reviewUndo': 'Undo review',
   'ui.reviewUnmarked': 'Unreviewed',
   'ui.reviewSaveFailed': 'Unable to save review status.',
+  'ui.regionSearch': 'Find regions using examples',
+  'ui.regionSearchEmpty': 'No region matched your examples.',
   'ui.regionTeachCover': 'Learn to cover',
   'ui.regionTeachKeep': 'Learn to keep',
   'ui.regionResetExamples': 'Clear local examples ({0})',

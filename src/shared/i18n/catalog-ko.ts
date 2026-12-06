@@ -185,6 +185,8 @@ export const KO = {
   'ui.reviewUndo': '검수 취소',
   'ui.reviewUnmarked': '미검수',
   'ui.reviewSaveFailed': '검수 상태를 저장하지 못했습니다.',
+  'ui.regionSearch': '예시로 가릴 영역 찾기',
+  'ui.regionSearchEmpty': '저장한 예시와 일치하는 영역이 없습니다.',
   'ui.regionTeachCover': '가릴 예시로 저장',
   'ui.regionTeachKeep': '남길 예시로 저장',
   'ui.regionResetExamples': '로컬 예시 지우기 ({0}개)',
