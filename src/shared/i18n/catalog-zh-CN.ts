@@ -563,6 +563,8 @@ export const ZH_CN = {
   'ui.promptTagRuleRemovals': '要移除的标签（以逗号分隔）',
   'ui.promptTagRulePreviewValue': '将移除：{0}',
   'ui.promptTagRuleNoChanges': '没有需要移除的标签。',
+  'ui.promptSaveAutomaticRule': '生成时自动应用',
+  'ui.promptRemoveSavedRule': '删除自动规则：{0}',
   'ui.promptTagRuleApply': '应用整理',
   'ui.promptSyntaxHelp': '提示词语法帮助',
   'ui.promptSyntax': '提示词语法',

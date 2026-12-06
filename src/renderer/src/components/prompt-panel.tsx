@@ -330,6 +330,7 @@ export function PromptPanel(): React.JSX.Element {
                 {promptSplitEnabled && <TokenBadge tokens={tokenTotals.pos} limit={tokenLimit} />}
                 <PromptTagTools
                   value={prompt}
+                  scope="positive"
                   onChange={promptSplitEnabled ? undefined : handlePositiveChange}
                 />
                 <SyntaxHelp />
@@ -373,7 +374,13 @@ export function PromptPanel(): React.JSX.Element {
           }
         >
           <CollapseHeader
-            action={<PromptTagTools value={negativePrompt} onChange={handleNegativeChange} />}
+            action={
+              <PromptTagTools
+                scope="negative"
+                value={negativePrompt}
+                onChange={handleNegativeChange}
+              />
+            }
             label="ui.negative"
             collapsed={negCollapsed}
             onToggle={() => setNegCollapsed((v) => !v)}

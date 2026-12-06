@@ -84,30 +84,78 @@ function parseTags(prompt: string): TagChunk[] | null {
   return chunks
 }
 
-/** Match against the original prompt and preserve the spelling and weights of retained tags. */
-export function applyPromptRules(prompt: string, rules: readonly PromptRule[]): PromptRuleResult {
-  const tags = parseTags(prompt)
-  if (!tags) return { prompt, removed: [], matchedRuleIds: [] }
-  const original = new Set(tags.map(({ key }) => key))
-  const matched = rules.filter(
+export type PromptRuleScope = 'positive' | 'negative'
+
+export function readPromptRules(input: unknown): PromptRule[] {
+  if (!Array.isArray(input)) return []
+  const strings = (value: unknown): value is string[] =>
+    Array.isArray(value) && value.every((tag) => typeof tag === 'string' && tag.trim() !== '')
+  return input.filter(
+    (rule): rule is PromptRule =>
+      rule &&
+      typeof rule === 'object' &&
+      typeof rule.id === 'string' &&
+      typeof rule.enabled === 'boolean' &&
+      strings(rule.whenAll) &&
+      strings(rule.remove)
+  )
+}
+
+function matchRules(chunks: TagChunk[], rules: readonly PromptRule[]): PromptRule[] {
+  const original = new Set(chunks.map(({ key }) => key))
+  return rules.filter(
     (rule) =>
       rule.enabled &&
       rule.whenAll.length > 0 &&
       rule.whenAll.every((tag) => original.has(normalize(tag)))
   )
-  const removals = new Set(matched.flatMap((rule) => rule.remove.map(normalize)))
-  const shouldRemove = ({ key }: TagChunk): boolean => key !== null && removals.has(key)
-  const removed = tags.filter(shouldRemove).map(({ text }) => text)
+}
+
+function cleanTags(
+  prompt: string,
+  chunks: TagChunk[],
+  remove: Set<string>
+): Omit<PromptRuleResult, 'matchedRuleIds'> {
+  const shouldRemove = ({ key }: TagChunk): boolean => key !== null && remove.has(key)
+  const removed = chunks.filter(shouldRemove).map(({ text }) => text)
   return {
     prompt: removed.length
-      ? tags
+      ? chunks
           .filter((tag) => !shouldRemove(tag))
           .map(({ text }) => text)
           .join(', ')
       : prompt,
-    removed,
+    removed
+  }
+}
+
+/** Match against the original prompt and preserve the spelling and weights of retained tags. */
+export function applyPromptRules(prompt: string, rules: readonly PromptRule[]): PromptRuleResult {
+  if (!rules.length) return { prompt, removed: [], matchedRuleIds: [] }
+  const tags = parseTags(prompt)
+  if (!tags) return { prompt, removed: [], matchedRuleIds: [] }
+  const matched = matchRules(tags, rules)
+  return {
+    ...cleanTags(prompt, tags, new Set(matched.flatMap((rule) => rule.remove.map(normalize)))),
     matchedRuleIds: matched.map((rule) => rule.id)
   }
+}
+
+/** Evaluate conditions across the split prompt while keeping each retained tag in its field. */
+export function applyPromptRulesToFields(
+  prompts: readonly string[],
+  rules: readonly PromptRule[]
+): string[] {
+  if (!rules.length) return [...prompts]
+  const fields: TagChunk[][] = []
+  for (const prompt of prompts) {
+    const parsed = parseTags(prompt)
+    if (!parsed) return [...prompts]
+    fields.push(parsed)
+  }
+  const matched = matchRules(fields.flat(), rules)
+  const remove = new Set(matched.flatMap((rule) => rule.remove.map(normalize)))
+  return prompts.map((prompt, index) => cleanTags(prompt, fields[index], remove).prompt)
 }
 
 export function inspectDuplicateTags(prompt: string): string[] | null {

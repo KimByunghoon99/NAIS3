@@ -1,6 +1,8 @@
 // 메인 프로세스와 렌더러가 공유하는 타입.
 // 규칙: 렌더러는 이 타입들로만 메인과 대화한다 (IPC 계약).
 
+import type { PromptRule, PromptRuleScope } from './custom/prompt-rules'
+
 export interface CharacterPromptInput {
   prompt: string
   negativePrompt: string
@@ -81,6 +83,8 @@ export interface GenerationRequest {
   /** Optional NAIS2-style split prompt parts. prompt is still the merged send text. */
   promptParts?: PromptParts
   negativePrompt: string
+  /** Local queue preprocessing only. Never mapped into the external generation payload. */
+  promptCleanup?: Partial<Record<PromptRuleScope, PromptRule[]>>
   model: string
   width: number
   height: number

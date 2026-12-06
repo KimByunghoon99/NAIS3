@@ -578,6 +578,8 @@ export const EN = {
   'ui.promptTagRuleRemovals': 'Tags to remove (comma separated)',
   'ui.promptTagRulePreviewValue': 'Will remove: {0}',
   'ui.promptTagRuleNoChanges': 'No tags to remove.',
+  'ui.promptSaveAutomaticRule': 'Apply automatically at generation',
+  'ui.promptRemoveSavedRule': 'Delete automatic rule: {0}',
   'ui.promptTagRuleApply': 'Apply cleanup',
   'ui.promptSyntaxHelp': 'Prompt syntax help',
   'ui.promptSyntax': 'Prompt syntax',

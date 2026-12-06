@@ -568,6 +568,8 @@ export const KO = {
   'ui.promptTagRuleRemovals': '제거할 태그 (쉼표로 구분)',
   'ui.promptTagRulePreviewValue': '제거 예정 · {0}',
   'ui.promptTagRuleNoChanges': '제거할 태그가 없습니다.',
+  'ui.promptSaveAutomaticRule': '생성할 때 자동 적용',
+  'ui.promptRemoveSavedRule': '자동 규칙 삭제 · {0}',
   'ui.promptTagRuleApply': '정리 적용',
   'ui.promptSyntaxHelp': '프롬프트 문법 도움말',
   'ui.promptSyntax': '프롬프트 문법',
