@@ -97,7 +97,7 @@ export function MaskWorkspace({
     movePan,
     endPan,
     panning
-  } = useImageViewport(width, height, 24)
+  } = useImageViewport(width, height, 24, true)
   const dataCanvas = useRef<HTMLCanvasElement | null>(null)
   const maskCanvasRef = useRef<HTMLCanvasElement>(null)
   const cursorCanvasRef = useRef<HTMLCanvasElement>(null)

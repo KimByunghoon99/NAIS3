@@ -37,7 +37,7 @@ export function RegionAssist({
   apply: (mask: RegionMask) => void
 }): React.JSX.Element {
   const t = useT()
-  const viewport = useImageViewport(width, height)
+  const viewport = useImageViewport(width, height, 16, true)
   const client = useRef<ReturnType<typeof createRegionClient> | null>(null)
   const live = useRef(false)
   const overlay = useRef<HTMLCanvasElement>(null)

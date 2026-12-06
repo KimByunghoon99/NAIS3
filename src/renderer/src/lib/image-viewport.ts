@@ -21,7 +21,8 @@ interface ViewTransform {
 export function useImageViewport(
   width: number,
   height: number,
-  padding = 16
+  padding = 16,
+  reserveSpaceForPan = false
 ): {
   viewportRef: React.RefObject<HTMLDivElement | null>
   frameStyle: CSSProperties
@@ -64,22 +65,32 @@ export function useImageViewport(
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       const target = event.target as HTMLElement | null
-      if (event.code !== 'Space' || target?.closest('input, textarea, [contenteditable="true"]'))
+      if (
+        event.code !== 'Space' ||
+        target?.closest('input, textarea, select, [contenteditable="true"]')
+      )
         return
       spaceHeld.current = true
-      // Keep native keyboard activation while tracking Space for the next drag.
-      if (!target?.closest('button, [role="slider"]')) event.preventDefault()
+      // Mask dialogs reserve Space as a pan modifier, including when their close button has focus.
+      if (reserveSpaceForPan || !target?.closest('button, [role="slider"]')) event.preventDefault()
     }
     const onKeyUp = (event: KeyboardEvent): void => {
-      if (event.code === 'Space') spaceHeld.current = false
+      if (event.code !== 'Space' || !spaceHeld.current) return
+      spaceHeld.current = false
+      if (reserveSpaceForPan) event.preventDefault()
     }
-    window.addEventListener('keydown', onKeyDown)
-    window.addEventListener('keyup', onKeyUp)
+    const releaseSpace = (): void => {
+      spaceHeld.current = false
+    }
+    window.addEventListener('keydown', onKeyDown, reserveSpaceForPan)
+    window.addEventListener('keyup', onKeyUp, reserveSpaceForPan)
+    window.addEventListener('blur', releaseSpace)
     return () => {
-      window.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('keydown', onKeyDown, reserveSpaceForPan)
+      window.removeEventListener('keyup', onKeyUp, reserveSpaceForPan)
+      window.removeEventListener('blur', releaseSpace)
     }
-  }, [])
+  }, [reserveSpaceForPan])
 
   const fitScale = Math.min(
     1,

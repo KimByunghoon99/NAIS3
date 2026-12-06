@@ -370,3 +370,33 @@ it('keeps strokes drawn before the initial mask finishes decoding', async () => 
   expect(ops.some((op) => op.startsWith('arc 10,40,'))).toBe(true)
   await expectCanvasMatchesHistory(dataOps)
 })
+
+it('uses Space for panning when a dialog button is focused, and releases the modifier on keyup', async () => {
+  const { div, cursorCanvas } = await mountRecordingWorkspace()
+  const close = document.createElement('button')
+  close.setAttribute('aria-label', 'Close')
+  div.append(close)
+  close.focus()
+  const space = (type: string): KeyboardEvent =>
+    new KeyboardEvent(type, { key: ' ', code: 'Space', bubbles: true, cancelable: true })
+
+  const press = space('keydown')
+  await act(async () => {
+    close.dispatchEvent(press)
+    pointer(cursorCanvas, 'pointerdown', 10, 10)
+    pointer(cursorCanvas, 'pointermove', 32, 36)
+    pointer(cursorCanvas, 'pointerup', 32, 36)
+  })
+  expect(press.defaultPrevented).toBe(true)
+  expect(cursorCanvas.parentElement?.style.transform).toContain('22px, 26px')
+
+  const release = space('keyup')
+  await act(async () => {
+    close.dispatchEvent(release)
+    pointer(cursorCanvas, 'pointerdown', 10, 10)
+    pointer(cursorCanvas, 'pointermove', 55, 55)
+    pointer(cursorCanvas, 'pointerup', 55, 55)
+  })
+  expect(release.defaultPrevented).toBe(true)
+  expect(cursorCanvas.parentElement?.style.transform).toContain('22px, 26px')
+})
