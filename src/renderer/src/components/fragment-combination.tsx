@@ -17,11 +17,16 @@ export function FragmentCombination(): React.JSX.Element {
   const [ids, setIds] = useState<number[]>([])
   const [busy, setBusy] = useState(false)
   const [query, setQuery] = useState('')
+  const [category, setCategory] = useState('')
+  const [variant, setVariant] = useState(false)
   const folderById = new Map(folders.map((folder) => [folder.id, folder.name]))
   const label = (item: (typeof items)[number]): string =>
     (item.folderId == null ? '' : (folderById.get(item.folderId) ?? '') + '/') + item.name
-  const filtered = items.filter((item) => label(item).toLowerCase().includes(query.toLowerCase()))
-  const combination = buildFragmentCombination(ids, items, folders)
+  const filtered = items.filter((item) =>
+    (!category || String(item.folderId) === category) &&
+    label(item).toLowerCase().includes(query.toLowerCase())
+  )
+  const combination = buildFragmentCombination(ids, items, folders, variant)
 
   const save = async (): Promise<void> => {
     const name = (await askText(t('ui.fragmentCombinationName'), ''))?.trim()
@@ -32,7 +37,7 @@ export function FragmentCombination(): React.JSX.Element {
     }
     setBusy(true)
     try {
-      const actual = await saveTagGroup(name, combination)
+      const actual = await saveTagGroup(name, combination, category ? Number(category) : null)
       if (actual) toast(t('ui.promptTagGroupSavedValue', '<' + actual + '>'), 'success')
       setIds([])
       setOpen(false)
@@ -63,6 +68,21 @@ export function FragmentCombination(): React.JSX.Element {
           onChange={(event) => setQuery(event.target.value)}
           className="rounded border border-line bg-surface-2 px-2 py-1 text-[12px]"
         />
+        <div className="flex flex-wrap items-center gap-3 text-[12px]">
+          <select
+            aria-label={t('ui.fragmentCombinationCategory')}
+            className="rounded border border-line bg-surface-2 px-2 py-1"
+            value={category}
+            onChange={(event) => setCategory(event.target.value)}
+          >
+            <option value="">{t('ui.fragmentCombinationAll')}</option>
+            {folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+          </select>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={variant} onChange={(event) => setVariant(event.target.checked)} />
+            {t('ui.fragmentCombinationVariants')}
+          </label>
+        </div>
         <div className="max-h-64 space-y-1 overflow-auto">
           {filtered.map((item) => (
             <label key={item.id} className="flex items-center gap-2 text-[12px]">
@@ -81,7 +101,7 @@ export function FragmentCombination(): React.JSX.Element {
           ))}
         </div>
         {combination && (
-          <div className="break-all rounded border border-line p-2 font-mono text-[12px]">
+          <div className="whitespace-pre-wrap break-all rounded border border-line p-2 font-mono text-[12px]">
             {combination}
           </div>
         )}

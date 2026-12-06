@@ -10,6 +10,7 @@ export interface CoverRect extends CoverSize {
 export interface CoverSizePreset extends CoverSize {
   id: string
   name: string
+  platform?: string
 }
 
 export const COVER_SIZES_SETTING = 'studio_cover_sizes'
@@ -67,6 +68,7 @@ export function readCoverSizes(raw: string | null): CoverSizePreset[] {
       typeof item.id === 'string' &&
       typeof item.name === 'string' &&
       item.name.trim() !== '' &&
+      (item.platform === undefined || typeof item.platform === 'string') &&
       validCoverSize(item.width, item.height)
   )
 }

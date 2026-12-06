@@ -18,7 +18,7 @@ interface FragmentsState {
   closeEditor: () => void
   load: () => Promise<void>
   create: (folderId: number | null) => Promise<number>
-  saveTagGroup: (name: string, content: string) => Promise<string | undefined>
+  saveTagGroup: (name: string, content: string, folderId?: number | null) => Promise<string | undefined>
   update: (id: number, patch: { name?: string; content?: string }) => void
   remove: (id: number) => void
   createFolder: (name: string) => Promise<void>
@@ -70,10 +70,13 @@ export const useFragmentsStore = create<FragmentsState>((set, get) => ({
     return id
   },
 
-  saveTagGroup: async (name, content) => {
-    const { id } = await window.nais.invoke('frags:create', { name, folderId: null, content })
+  saveTagGroup: async (name, content, folderId = null) => {
+    const { id } = await window.nais.invoke('frags:create', { name, folderId, content })
     await get().load()
-    return get().items.find((fragment) => fragment.id === id)?.name
+    const fragment = get().items.find((item) => item.id === id)
+    if (!fragment) return undefined
+    const folder = get().folders.find((item) => item.id === fragment.folderId)
+    return folder ? folder.name + '/' + fragment.name : fragment.name
   },
 
   update: (id, patch) => {

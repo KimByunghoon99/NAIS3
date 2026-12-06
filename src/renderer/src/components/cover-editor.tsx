@@ -62,6 +62,7 @@ export function CoverEditor({
   const [source, setSource] = useState<ImageBitmap | null>(null)
   const [logo, setLogo] = useState<ImageBitmap | null>(null)
   const [sizes, setSizes] = useState<CoverSizePreset[]>([])
+  const [platform, setPlatform] = useState('')
   const [width, setWidth] = useState('1024')
   const [height, setHeight] = useState('1536')
   const [format, setFormat] = useState<CoverFormat>('webp')
@@ -76,6 +77,7 @@ export function CoverEditor({
   const [saving, setSaving] = useState(false)
   const [sizesReady, setSizesReady] = useState(false)
   const preview = useRef<HTMLCanvasElement>(null)
+  const platforms = [...new Set(sizes.flatMap((size) => size.platform ? [size.platform] : []))]
   const valid = validCoverSize(Number(width), Number(height))
 
   useEffect(() => {
@@ -136,16 +138,20 @@ export function CoverEditor({
   const saveSize = async (): Promise<void> => {
     const name = await askText(t('ui.coverSizeName'), '')
     if (!name?.trim() || !valid) return
+    const destination = await askText(t('ui.coverPlatformName'), platform)
+    if (destination == null) return
+    const group = destination.trim() || undefined
     try {
       const next = [
-        ...sizes.filter((item) => item.name !== name.trim()),
-        { id: crypto.randomUUID(), name: name.trim(), width: Number(width), height: Number(height) }
+        ...sizes.filter((item) => item.name !== name.trim() || item.platform !== group),
+        { id: crypto.randomUUID(), name: name.trim(), platform: group, width: Number(width), height: Number(height) }
       ]
       await window.nais.invoke('settings:set', {
         key: COVER_SIZES_SETTING,
         value: JSON.stringify(next)
       })
       setSizes(next)
+      setPlatform(group ?? '')
     } catch {
       toast(t('ui.coverSaveFailed'), 'error')
     }
@@ -248,9 +254,20 @@ export function CoverEditor({
                   {size.width} × {size.height}
                 </Button>
               ))}
-              {sizes.map((size) => (
+              {platforms.length > 0 && (
+                <select
+                  aria-label={t('ui.coverPlatformName')}
+                  className="rounded border border-line bg-surface-2 px-2 text-[12px]"
+                  value={platform}
+                  onChange={(event) => setPlatform(event.target.value)}
+                >
+                  <option value="">{t('ui.coverAllPlatforms')}</option>
+                  {platforms.map((name) => <option key={name} value={name}>{name}</option>)}
+                </select>
+              )}
+              {sizes.filter((size) => !platform || size.platform === platform).map((size) => (
                 <Button key={size.id} size="sm" variant="ghost" onClick={() => setSize(size)}>
-                  {size.name}
+                  {!platform && size.platform ? size.platform + ' · ' : ''}{size.name}
                 </Button>
               ))}
             </div>

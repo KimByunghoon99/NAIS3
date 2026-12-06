@@ -12,7 +12,8 @@ export function normalizeFragmentPath(path: string): string {
 export function buildFragmentCombination(
   ids: readonly number[],
   items: readonly Fragment[],
-  folders: readonly ListFolder[]
+  folders: readonly ListFolder[],
+  variant = false
 ): string | null {
   const byId = new Map(items.map((item) => [item.id, item]))
   const byFolder = new Map(folders.map((folder) => [folder.id, folder.name]))
@@ -25,5 +26,5 @@ export function buildFragmentCombination(
     if (!path.trim() || /^[*]/.test(path.trim()) || /[<>|\r\n]/.test(path)) return null
     refs.add(normalizeFragmentPath(path))
   }
-  return refs.size >= 2 ? [...refs].map((ref) => '<' + ref + '>').join(', ') : null
+  return refs.size >= 2 ? [...refs].map((ref) => '<' + ref + '>').join(variant ? '\n' : ', ') : null
 }

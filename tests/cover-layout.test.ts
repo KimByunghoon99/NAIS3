@@ -20,9 +20,9 @@ it('keeps the logo aspect ratio and clips its position to the output bounds', ()
 
 it('reads custom platform sizes and ignores malformed dimensions', () => {
   const valid = { id: 'p1', name: 'Platform A', width: 832, height: 1216 }
-  expect(readCoverSizes(JSON.stringify([valid, { ...valid, id: 'p2', height: 32768 }]))).toEqual([
-    valid
-  ])
+  const grouped = { ...valid, id: 'p2', platform: 'Eden' }
+  const malformed = { ...valid, id: 'p3', height: 32768 }
+  expect(readCoverSizes(JSON.stringify([valid, grouped, malformed]))).toEqual([valid, grouped])
   expect(validCoverSize(63, 1024)).toBe(false)
   expect(validCoverSize(4096, 4096)).toBe(true)
 })
