@@ -11,6 +11,7 @@ import {
 import type { IpcMainInvokeEvent, NativeImage } from 'electron'
 import { showOpenDialog, showSaveDialog } from './dialogs'
 import { applyZoom } from './zoom'
+import { summarizeProduction, type ProductionImageRow } from '../shared/production-stats'
 import { validCoverSize } from '../shared/cover-layout'
 import { isComparisonBatch } from '../shared/artist-comparison'
 import type {
@@ -606,6 +607,23 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
       app.exit(0)
     }, 600)
     return { restarting: true as const }
+  })
+  handle('studio:productionStats', ({ scenePresetIds }) => {
+    if (!Array.isArray(scenePresetIds)) throw new Error('Invalid scene preset selection')
+    const safeIds = [...new Set(scenePresetIds)]
+      .filter((id) => Number.isSafeInteger(id) && id > 0)
+      .slice(0, 300)
+    if (safeIds.length === 0) return summarizeProduction([])
+    const marks = safeIds.map(() => '?').join(',')
+    const rows = getDb()
+      .prepare(
+        `
+      SELECT i.favorite = 1 AS favorite, i.scene_id AS sceneId, i.payload_json AS payloadJson
+      FROM images i JOIN gen_scenes s ON s.id = i.scene_id WHERE s.preset_id IN (${marks})
+    `
+      )
+      .iterate(...safeIds) as Iterable<ProductionImageRow>
+    return summarizeProduction(rows)
   })
   handle('r2:sessionStatus', ({ account }) => ({ available: getR2SessionStatus(account) }))
   handle('r2:uploadSceneAssets', (request) => uploadR2SceneAssets(request))

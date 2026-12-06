@@ -45,6 +45,7 @@ import { toast } from '../stores/toast-store'
 import { cn } from '../lib/utils'
 import { ReserveCount } from './reserve-count'
 import { ProjectSwitcher } from './project-switcher'
+import { ProductionStatsDialog } from './production-stats-dialog'
 import { SceneCastDialog } from './scene-cast-dialog'
 import { SceneDetail } from './scene-detail'
 import { SceneAssetOverview } from './scene-asset-overview'
@@ -419,6 +420,7 @@ function SceneGrid(): React.JSX.Element {
       {/* 툴바 — 한 행: 프리셋 드롭다운 + 아이콘(툴팁) */}
       <div className="flex items-center gap-1 border-b border-line px-2 py-1.5">
         <ProjectSwitcher />
+        <ProductionStatsDialog />
         <PresetDropdown />
         <CastSelector />
         <div className="mx-1 h-5 w-px bg-line" />

@@ -6,6 +6,7 @@ import type { CharacterPromptSlots } from './character-prompt-slots'
 import type { CommonNegatives } from './common-negatives'
 import type { CoverFormat } from './cover-layout'
 import type { R2AssetResult, R2Credentials, R2Destination } from './r2-assets'
+import type { ProductionStats } from './production-stats'
 
 export interface CharacterPromptInput {
   prompt: string
@@ -90,6 +91,8 @@ export interface GenerationRequest {
   /** Local queue preprocessing only. Never mapped into the external generation payload. */
   promptCleanup?: Partial<Record<PromptRuleScope, PromptRule[]>>
   commonNegatives?: CommonNegatives
+  /** Local history grouping. The NovelAI payload does not include this label. */
+  artistProfileName?: string
   model: string
   width: number
   height: number
@@ -921,6 +924,7 @@ export interface IpcInvokeMap {
   /** 씬 이미지 폴더 열기 (NAIS3_scene/<프리셋>/<씬>) */
   'scenes:openFolder': { req: { sceneId: number }; res: { ok: boolean } }
   /** 씬 JSON 내보내기/불러오기 (파일 다이얼로그, 활성 프리셋 기준) */
+  'studio:productionStats': { req: { scenePresetIds: number[] }; res: ProductionStats }
   'r2:sessionStatus': { req: { account: string }; res: { available: boolean } }
   'r2:uploadSceneAssets': {
     req: {

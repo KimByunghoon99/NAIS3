@@ -280,6 +280,7 @@ export const PromptPresetBar = memo(function PromptPresetBar(): React.JSX.Elemen
               prompt: '',
               promptParts: splitPromptForPreset(''),
               negativePrompt: '',
+              artistProfileName: undefined,
               vibeIds: undefined,
               charRefIds: undefined
             })

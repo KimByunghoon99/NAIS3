@@ -25,6 +25,7 @@ import {
 } from '@shared/generation-delay'
 import { freeBgRemovalFailureMessage } from '@shared/free-bg-removal'
 import { FinishedQueueLog, queueItemSnapshot } from '@shared/queue-status'
+import { summarizeProduction } from '@shared/production-stats'
 import { emptyWorkspaceCounts } from '@shared/workspace-counts'
 import { isLang, translate, type Lang } from '@shared/i18n'
 import {
@@ -339,6 +340,19 @@ async function runQueue(): Promise<void> {
         )
         const image = await mutateBrowserState((next) => {
           const id = nextBrowserId(next)
+          const artistProfileName = item!.request.artistProfileName
+          let payloadJson = result.payloadJson
+          if (artistProfileName) {
+            try {
+              const payload = JSON.parse(payloadJson)
+              payloadJson = JSON.stringify({
+                ...payload,
+                nais3: { ...payload?.nais3, artistProfileName }
+              })
+            } catch {
+              // Keep the image even when local metadata cannot be augmented.
+            }
+          }
           const created: BrowserImage = {
             id,
             filePath: webPath(result.base64),
@@ -347,7 +361,7 @@ async function runQueue(): Promise<void> {
             seed: item!.request.seed,
             createdAt: new Date().toISOString(),
             base64: result.base64,
-            payloadJson: result.payloadJson,
+            payloadJson,
             sceneId: item!.request.sceneId ?? null,
             favorite: false
           }
@@ -826,6 +840,16 @@ async function dispatch(channel: string, rawRequest: unknown): Promise<unknown> 
     })
   }
 
+  if (channel === 'studio:productionStats') {
+    const state = await readBrowserState()
+    const presetIds = new Set(request.scenePresetIds as number[])
+    const ids = new Set(
+      state.scenes.filter((scene) => presetIds.has(scene.presetId)).map((scene) => scene.id)
+    )
+    return summarizeProduction(
+      state.images.filter((image) => image.sceneId !== null && ids.has(image.sceneId))
+    )
+  }
   if (channel === 'images:list') {
     const state = await readBrowserState()
     const offset = Number(request.offset) || 0

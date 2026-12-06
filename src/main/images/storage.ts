@@ -144,6 +144,7 @@ export async function saveEphemeralImage(input: {
   localMetadata?: Pick<ImageMetadata, 'promptParts'>
   /** 켜진 캐릭터 카드 이름 — payload_json의 nais3에만 남긴다 (검색용, PNG에는 넣지 않음) */
   characterNames?: string[]
+  artistProfileName?: string
 }): Promise<SavedImage> {
   const ext = input.format ?? 'png'
   const filePath = `${MEMORY_PREFIX}${randomUUID()}.${ext}`
@@ -168,7 +169,12 @@ export async function saveEphemeralImage(input: {
       thumbnail,
       input.kind,
       input.seed,
-      payloadWithLocalMetadata(input.sentPayload, input.localMetadata, input.characterNames)
+      payloadWithLocalMetadata(
+        input.sentPayload,
+        input.localMetadata,
+        input.characterNames,
+        input.artistProfileName
+      )
     )
   indexImage(Number(result.lastInsertRowid))
 
@@ -211,6 +217,7 @@ export async function saveGeneratedImage(input: {
   localMetadata?: Pick<ImageMetadata, 'promptParts'>
   /** 켜진 캐릭터 카드 이름 — payload_json의 nais3에만 남긴다 (검색용, PNG에는 넣지 않음) */
   characterNames?: string[]
+  artistProfileName?: string
 }): Promise<SavedImage> {
   const now = new Date()
   // 여기 오면 항상 실제 폴더에 저장한다. 자동저장 OFF의 "저장 안 함" 판정은
@@ -274,7 +281,12 @@ export async function saveGeneratedImage(input: {
         thumbnail,
         input.kind,
         input.seed,
-        payloadWithLocalMetadata(input.sentPayload, input.localMetadata, input.characterNames),
+        payloadWithLocalMetadata(
+          input.sentPayload,
+          input.localMetadata,
+          input.characterNames,
+          input.artistProfileName
+        ),
         (input.resolveSceneId ? input.resolveSceneId() : input.sceneId) ?? null
       ) as { id: number; scene_id: number | null }
     indexImage(Number(row.id))
@@ -311,11 +323,16 @@ function writeNewFile(dir: string, name: string, ext: string, data: Buffer, star
 function payloadWithLocalMetadata(
   sentPayload: string,
   localMetadata?: Pick<ImageMetadata, 'promptParts'>,
-  characterNames?: string[]
+  characterNames?: string[],
+  artistProfileName?: string
 ): string {
   const names = (characterNames ?? []).map((n) => n.trim()).filter(Boolean)
-  if (!localMetadata && names.length === 0) return sentPayload
-  const nais3 = { ...localMetadata, ...(names.length > 0 ? { characterNames: names } : {}) }
+  if (!localMetadata && names.length === 0 && !artistProfileName) return sentPayload
+  const nais3 = {
+    ...localMetadata,
+    ...(names.length > 0 ? { characterNames: names } : {}),
+    ...(artistProfileName ? { artistProfileName } : {})
+  }
   try {
     return JSON.stringify({ ...JSON.parse(sentPayload), nais3 })
   } catch {

@@ -103,6 +103,7 @@ export function generationPatchForPreset(
     prompt: preset.prompt,
     promptParts: partsForApply(preset),
     negativePrompt: preset.negativePrompt,
+    artistProfileName: preset.params?.artistProfile ? preset.name : undefined,
     ...parameters,
     vibeIds: capabilities.vibes ? ids(refs?.vibeIds) : undefined,
     charRefIds: capabilities.characterReferences ? ids(refs?.charRefIds) : undefined
@@ -206,6 +207,7 @@ export const usePromptPresetsStore = create<PromptPresetsState>((set, get) => ({
         prompt: '',
         promptParts: splitPromptForPreset(''),
         negativePrompt: '',
+        artistProfileName: undefined,
         vibeIds: undefined,
         charRefIds: undefined
       })

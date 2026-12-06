@@ -328,7 +328,8 @@ const startup = app.whenReady().then(async () => {
           kind: source ? (source.maskBase64 ? 'inpaint' : 'i2i') : 't2i',
           format: imageFormat,
           localMetadata,
-          characterNames
+          characterNames,
+          artistProfileName: request.artistProfileName
         })
       : // 씬 생성은 씬루트/<프리셋>/<씬 이름>/에 모아 저장 (NAIS2와 동일 계층)
         await saveGeneratedImage({
@@ -342,7 +343,8 @@ const startup = app.whenReady().then(async () => {
           sceneName: scene?.name,
           scenePresetName: scene ? (getPresetName(scene.presetId) ?? undefined) : undefined,
           localMetadata,
-          characterNames
+          characterNames,
+          artistProfileName: request.artistProfileName
         })
 
     // 씬 생성이면 해당 씬 갱신 알림 (목록 썸네일/개수, 상세 이미지 갱신용)
