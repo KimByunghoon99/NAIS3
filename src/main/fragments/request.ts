@@ -1,5 +1,7 @@
 import type { GenerationRequest } from '../../shared/types'
 import { removeComments } from '../../shared/nai-presets'
+import { getCommonNegativePrompt, prependCommonNegatives } from '../../shared/common-negatives'
+import { isMediumEffortModel } from '../../shared/nai-models'
 import {
   applyPromptRules,
   applyPromptRulesToFields,
@@ -13,7 +15,7 @@ export function preprocessRequest(
   source: FragmentSource
 ): GenerationRequest {
   const sub = (text: string): string => processWildcards(removeComments(text), source)
-  const { promptCleanup, ...requestForGeneration } = request
+  const { promptCleanup, commonNegatives, ...requestForGeneration } = request
   const positiveRules = readPromptRules(promptCleanup?.positive)
   const negativeRules = readPromptRules(promptCleanup?.negative)
   const parts = request.promptParts
@@ -25,12 +27,16 @@ export function preprocessRequest(
       )
     : undefined
   const promptParts = parts ? { base: parts[0], additional: parts[1], detail: parts[2] } : undefined
+  const negative = applyPromptRules(sub(request.negativePrompt), negativeRules).prompt
+  const common = isMediumEffortModel(request.model)
+    ? ''
+    : sub(getCommonNegativePrompt(commonNegatives))
   return {
     ...requestForGeneration,
     prompt: parts
       ? parts.filter((part) => part.trim()).join(', ')
       : applyPromptRules(sub(request.prompt), positiveRules).prompt,
-    negativePrompt: applyPromptRules(sub(request.negativePrompt), negativeRules).prompt,
+    negativePrompt: prependCommonNegatives(negative, common),
     promptParts,
     characterPrompts: request.characterPrompts.map((character) => ({
       ...character,

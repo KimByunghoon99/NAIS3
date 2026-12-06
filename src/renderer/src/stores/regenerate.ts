@@ -84,6 +84,7 @@ export function regenerateRequestFromMetadata(
   delete request.source
   delete request.sceneId
   delete request.promptCleanup
+  delete request.commonNegatives
   // 레퍼런스는 빈 목록으로 고정 — id가 없으면 메인이 지금 켜 둔 바이브·캐릭레퍼를 붙인다.
   // 원본에 쓰인 레퍼런스는 메타데이터로 복원할 수 없으니 레퍼런스 없이 재생성한다
   request.vibeIds = []

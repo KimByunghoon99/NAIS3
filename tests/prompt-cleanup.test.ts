@@ -64,4 +64,22 @@ describe('generation prompt cleanup', () => {
     expect(result.prompt).toBe('upper body, shoes')
     expect(result.negativePrompt).toBe('upper body')
   })
+
+  it('prepends shared negatives only on supported models and preserves local editor text', () => {
+    const input: GenerationRequest = {
+      ...request,
+      negativePrompt: 'blur, pubic_hair',
+      commonNegatives: { enabled: true, avoidYouth: true, avoidPubicHair: true, extra: 'noise' }
+    }
+    const prepared = preprocessRequest(input, fragments)
+    expect(prepared.negativePrompt).toBe(
+      'child, loli, shota, school uniform, pubic hair, noise, blur'
+    )
+    expect(prepared).not.toHaveProperty('commonNegatives')
+    expect(input.negativePrompt).toBe('blur, pubic_hair')
+    expect(
+      preprocessRequest({ ...input, model: 'nai-diffusion-5-full-medium' }, fragments)
+        .negativePrompt
+    ).toBe('blur, pubic_hair')
+  })
 })

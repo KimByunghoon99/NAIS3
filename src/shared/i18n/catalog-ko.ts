@@ -597,6 +597,12 @@ export const KO = {
   'ui.value13Tag': '1.3::태그::',
   'ui.weightAbove1StrongerBelow1WeakerNegativeAllowed':
     '강조 (1보다 크면 강함, 작으면 약함/음수 가능)',
+  'ui.commonNegativeTitle': '공통 네거티브',
+  'ui.commonNegativeEnable': '모든 생성에 공통 적용',
+  'ui.commonNegativeAvoidYouth': '미성년 외형 관련 태그 억제',
+  'ui.commonNegativeAvoidPubicHair': '음모 태그 억제',
+  'ui.commonNegativeCustom': '추가할 네거티브 태그',
+  'ui.commonNegativePreviewValue': '추가되는 태그 · {0}',
   'ui.promptTagTools': '태그 검사 및 정리',
   'ui.promptTagToolsUnsupported':
     '조각, 주석 또는 닫히지 않은 가중치가 있어 이 입력을 검사할 수 없습니다.',

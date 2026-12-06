@@ -32,6 +32,8 @@ import {
 } from '@shared/nai-models'
 import { sentReferenceCount } from '@shared/precise-reference'
 import { useT } from '../lib/i18n'
+import { getCommonNegativePrompt, prependCommonNegatives } from '@shared/common-negatives'
+import { CommonNegativeTools } from './common-negative-tools'
 import { useCharactersStore } from '../stores/characters-store'
 import { useFragmentsStore } from '../stores/fragments-store'
 import { useGenerationStore } from '../stores/generation-store'
@@ -55,6 +57,7 @@ export function PromptPanel(): React.JSX.Element {
   const model = useGenerationStore((s) => s.request.model)
   const prompt = useGenerationStore((s) => s.request.prompt)
   const negativePrompt = useGenerationStore((s) => s.request.negativePrompt)
+  const commonNegatives = useGenerationStore((s) => s.request.commonNegatives)
   const promptParts = useGenerationStore((s) => s.request.promptParts)
   const width = useGenerationStore((s) => s.request.width)
   const height = useGenerationStore((s) => s.request.height)
@@ -184,7 +187,11 @@ export function PromptPanel(): React.JSX.Element {
   })
   useEffect(() => {
     const posTexts = [prompt, ...enabledCharPrompts].filter((t) => t.trim())
-    const negTexts = [negativePrompt].filter((t) => t.trim())
+    const effectiveNegative = prependCommonNegatives(
+      negativePrompt,
+      isMediumEffortModel(model) ? '' : getCommonNegativePrompt(commonNegatives)
+    )
+    const negTexts = [effectiveNegative].filter((text) => text.trim())
     if (posTexts.length === 0 && negTexts.length === 0) {
       const timer = setTimeout(() => setTokenTotals({ pos: null, neg: null }))
       return () => clearTimeout(timer)
@@ -211,7 +218,7 @@ export function PromptPanel(): React.JSX.Element {
       cancelled = true
       clearTimeout(timer)
     }
-  }, [model, prompt, negativePrompt, enabledCharPrompts])
+  }, [model, prompt, negativePrompt, enabledCharPrompts, commonNegatives])
 
   const estimateInput = useMemo(
     (): AnlasEstimateInput => ({
@@ -389,11 +396,14 @@ export function PromptPanel(): React.JSX.Element {
         >
           <CollapseHeader
             action={
-              <PromptTagTools
-                scope="negative"
-                value={negativePrompt}
-                onChange={handleNegativeChange}
-              />
+              <span className="flex items-center gap-1">
+                <CommonNegativeTools />
+                <PromptTagTools
+                  scope="negative"
+                  value={negativePrompt}
+                  onChange={handleNegativeChange}
+                />
+              </span>
             }
             label="ui.negative"
             collapsed={negCollapsed}

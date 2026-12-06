@@ -593,6 +593,12 @@ export const ZH_CN = {
   'ui.value13Tag': '1.3::tag::',
   'ui.weightAbove1StrongerBelow1WeakerNegativeAllowed':
     '权重（大于 1 更强，小于 1 更弱，可为负数）',
+  'ui.commonNegativeTitle': '通用负面提示词',
+  'ui.commonNegativeEnable': '应用到所有生成',
+  'ui.commonNegativeAvoidYouth': '抑制与未成年外观相关的标签',
+  'ui.commonNegativeAvoidPubicHair': '抑制阴毛标签',
+  'ui.commonNegativeCustom': '额外负面标签',
+  'ui.commonNegativePreviewValue': '将添加的标签：{0}',
   'ui.promptTagTools': '检查和整理标签',
   'ui.promptTagToolsUnsupported': '输入包含片段、注释或不支持的提示词语法，无法检查。',
   'ui.promptDuplicateTagsValue': '重复标签：{0}',

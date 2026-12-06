@@ -607,6 +607,12 @@ export const EN = {
   'ui.value13Tag': '1.3::tag::',
   'ui.weightAbove1StrongerBelow1WeakerNegativeAllowed':
     'Weight (above 1 = stronger, below 1 = weaker, negative allowed)',
+  'ui.commonNegativeTitle': 'Shared negative prompt',
+  'ui.commonNegativeEnable': 'Apply to all generations',
+  'ui.commonNegativeAvoidYouth': 'Suppress tags associated with youthful appearance',
+  'ui.commonNegativeAvoidPubicHair': 'Suppress pubic hair',
+  'ui.commonNegativeCustom': 'Additional negative tags',
+  'ui.commonNegativePreviewValue': 'Added tags: {0}',
   'ui.promptTagTools': 'Inspect and clean tags',
   'ui.promptTagToolsUnsupported':
     'This input contains fragments, comments, or unsupported prompt syntax.',

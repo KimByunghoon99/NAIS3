@@ -3,6 +3,7 @@
 
 import type { PromptRule, PromptRuleScope } from './custom/prompt-rules'
 import type { CharacterPromptSlots } from './character-prompt-slots'
+import type { CommonNegatives } from './common-negatives'
 
 export interface CharacterPromptInput {
   prompt: string
@@ -86,6 +87,7 @@ export interface GenerationRequest {
   negativePrompt: string
   /** Local queue preprocessing only. Never mapped into the external generation payload. */
   promptCleanup?: Partial<Record<PromptRuleScope, PromptRule[]>>
+  commonNegatives?: CommonNegatives
   model: string
   width: number
   height: number

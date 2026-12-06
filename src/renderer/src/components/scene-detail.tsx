@@ -20,6 +20,7 @@ import { ReserveCount } from './reserve-count'
 import { SceneAssetSettings } from './scene-asset-settings'
 import { Button } from './ui/button'
 import { useT } from '../lib/i18n'
+import { getCommonNegativePrompt, prependCommonNegatives } from '@shared/common-negatives'
 import { Download } from 'lucide-react'
 
 const reviewStatusOf = (image: SceneImage): ImageReviewStatus =>
@@ -48,6 +49,7 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
   const source = useGenerationStore((s) => s.source)
   const basePrompt = useGenerationStore((s) => s.request.prompt)
   const baseNegative = useGenerationStore((s) => s.request.negativePrompt)
+  const commonNegatives = useGenerationStore((s) => s.request.commonNegatives)
   const model = useGenerationStore((s) => s.request.model)
   const tokenLimit = promptTokenLimit(model)
   const charItems = useCharactersStore((s) => s.items)
@@ -165,7 +167,10 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
       appendPrompt(basePrompt, scene.prompt),
       ...enabled.map((c) => c.prompt)
     ].filter((t) => t.trim())
-    const negText = appendPrompt(baseNegative, scene.negativePrompt)
+    const negText = prependCommonNegatives(
+      appendPrompt(baseNegative, scene.negativePrompt),
+      isMediumEffortModel(model) ? '' : getCommonNegativePrompt(commonNegatives)
+    )
     const negTexts = negText.trim() ? [negText] : []
     if (posTexts.length === 0 && negTexts.length === 0) {
       const timer = setTimeout(() => setSceneTokens({ pos: null, neg: null }))
@@ -192,7 +197,15 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
       cancelled = true
       clearTimeout(timer)
     }
-  }, [basePrompt, baseNegative, scene.prompt, scene.negativePrompt, charItems, model])
+  }, [
+    basePrompt,
+    baseNegative,
+    scene.prompt,
+    scene.negativePrompt,
+    charItems,
+    model,
+    commonNegatives
+  ])
 
   // ESC로 씬 목록으로 (라이트박스가 열려 있으면 라이트박스만 닫힘)
   useEffect(() => {
