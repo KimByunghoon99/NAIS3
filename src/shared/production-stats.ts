@@ -16,6 +16,8 @@ export interface ProductionStats {
   generated: number
   picked: number
   scenesWithImages: number
+  averageGenerationMs?: number
+  timedGenerations?: number
   models: ProductionGroup[]
   artStyles: ProductionGroup[]
 }
@@ -31,6 +33,8 @@ function increment(groups: Map<string, ProductionGroup>, label: string, favorite
 export function summarizeProduction(rows: Iterable<ProductionImageRow>): ProductionStats {
   let generated = 0
   let picked = 0
+  let duration = 0
+  let timed = 0
   const scenes = new Set<number>()
   const models = new Map<string, ProductionGroup>()
   const artStyles = new Map<string, ProductionGroup>()
@@ -41,6 +45,11 @@ export function summarizeProduction(rows: Iterable<ProductionImageRow>): Product
     if (item.sceneId !== null) scenes.add(item.sceneId)
     try {
       const payload = JSON.parse(item.payloadJson ?? '')
+      const ms = payload?.nais3?.generationMs
+      if (typeof ms === 'number' && Number.isFinite(ms) && ms >= 0) {
+        duration += ms
+        timed++
+      }
       if (typeof payload?.model === 'string') increment(models, payload.model, item.favorite)
       const source = payload?.nais3?.artistProfileName
       const prompt = payload?.parameters?.v4_prompt?.caption?.base_caption ?? payload?.input
@@ -58,6 +67,7 @@ export function summarizeProduction(rows: Iterable<ProductionImageRow>): Product
     generated,
     picked,
     scenesWithImages: scenes.size,
+    ...(timed ? { averageGenerationMs: Math.round(duration / timed), timedGenerations: timed } : {}),
     models: sorted(models),
     artStyles: sorted(artStyles)
   }

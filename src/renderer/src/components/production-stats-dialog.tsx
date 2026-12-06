@@ -141,6 +141,9 @@ export function ProductionStatsDialog(): React.JSX.Element {
                 stats.scenesWithImages
               )}
             </p>
+            {stats.averageGenerationMs != null && (
+              <p>{t('ui.studioStatsDuration', (stats.averageGenerationMs / 1000).toFixed(1), stats.timedGenerations ?? 0)}</p>
+            )}
             {table(stats.models, t('ui.studioStatsModel'), searchModelLabel)}
             {table(stats.artStyles, t('ui.studioStatsArtist'), (value) => value)}
             {usage && (

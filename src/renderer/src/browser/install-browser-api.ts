@@ -312,6 +312,7 @@ async function runQueue(): Promise<void> {
             ])
           )
         }
+        const generationStarted = performance.now()
         const result = await gateway<{
           base64: string
           payloadJson: string
@@ -338,20 +339,19 @@ async function runQueue(): Promise<void> {
           },
           controller.signal
         )
+        const generationMs = Math.round(performance.now() - generationStarted)
         const image = await mutateBrowserState((next) => {
           const id = nextBrowserId(next)
           const artistProfileName = item!.request.artistProfileName
           let payloadJson = result.payloadJson
-          if (artistProfileName) {
-            try {
-              const payload = JSON.parse(payloadJson)
-              payloadJson = JSON.stringify({
-                ...payload,
-                nais3: { ...payload?.nais3, artistProfileName }
-              })
-            } catch {
-              // Keep the image even when local metadata cannot be augmented.
-            }
+          try {
+            const payload = JSON.parse(payloadJson)
+            payloadJson = JSON.stringify({
+              ...payload,
+              nais3: { ...payload?.nais3, artistProfileName, generationMs }
+            })
+          } catch {
+            // Keep the image even when local metadata cannot be augmented.
           }
           const created: BrowserImage = {
             id,

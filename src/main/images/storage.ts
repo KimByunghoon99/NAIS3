@@ -145,6 +145,7 @@ export async function saveEphemeralImage(input: {
   /** 켜진 캐릭터 카드 이름 — payload_json의 nais3에만 남긴다 (검색용, PNG에는 넣지 않음) */
   characterNames?: string[]
   artistProfileName?: string
+  generationMs?: number
 }): Promise<SavedImage> {
   const ext = input.format ?? 'png'
   const filePath = `${MEMORY_PREFIX}${randomUUID()}.${ext}`
@@ -173,7 +174,8 @@ export async function saveEphemeralImage(input: {
         input.sentPayload,
         input.localMetadata,
         input.characterNames,
-        input.artistProfileName
+        input.artistProfileName,
+        input.generationMs
       )
     )
   indexImage(Number(result.lastInsertRowid))
@@ -218,6 +220,7 @@ export async function saveGeneratedImage(input: {
   /** 켜진 캐릭터 카드 이름 — payload_json의 nais3에만 남긴다 (검색용, PNG에는 넣지 않음) */
   characterNames?: string[]
   artistProfileName?: string
+  generationMs?: number
 }): Promise<SavedImage> {
   const now = new Date()
   // 여기 오면 항상 실제 폴더에 저장한다. 자동저장 OFF의 "저장 안 함" 판정은
@@ -285,7 +288,8 @@ export async function saveGeneratedImage(input: {
           input.sentPayload,
           input.localMetadata,
           input.characterNames,
-          input.artistProfileName
+          input.artistProfileName,
+          input.generationMs
         ),
         (input.resolveSceneId ? input.resolveSceneId() : input.sceneId) ?? null
       ) as { id: number; scene_id: number | null }
@@ -324,12 +328,14 @@ function payloadWithLocalMetadata(
   sentPayload: string,
   localMetadata?: Pick<ImageMetadata, 'promptParts'>,
   characterNames?: string[],
-  artistProfileName?: string
+  artistProfileName?: string,
+  generationMs?: number
 ): string {
   const names = (characterNames ?? []).map((n) => n.trim()).filter(Boolean)
-  if (!localMetadata && names.length === 0 && !artistProfileName) return sentPayload
+  if (!localMetadata && names.length === 0 && !artistProfileName && generationMs === undefined) return sentPayload
   const nais3 = {
     ...localMetadata,
+    ...(generationMs !== undefined ? { generationMs } : {}),
     ...(names.length > 0 ? { characterNames: names } : {}),
     ...(artistProfileName ? { artistProfileName } : {})
   }

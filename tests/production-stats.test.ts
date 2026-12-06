@@ -39,3 +39,14 @@ it('counts old images without metadata and groups new records by their saved sty
     ]
   })
 })
+
+it('averages only successful generations with recorded durations', () => {
+  const rows = [1000, 3500, -1, undefined].map((generationMs) => ({
+    favorite: false,
+    sceneId: 1,
+    payloadJson: JSON.stringify({ nais3: { generationMs } })
+  }))
+  expect(summarizeProduction(rows)).toMatchObject({
+    generated: 4, averageGenerationMs: 2250, timedGenerations: 2
+  })
+})

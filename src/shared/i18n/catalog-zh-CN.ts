@@ -251,6 +251,7 @@ export const ZH_CN = {
   'ui.studioStatsModel': '模型',
   'ui.studioStatsArtist': '画师组合',
   'ui.studioStatsSummaryValue': '已生成 {0} 张 · 已选中 {1} 张 · {2} 个场景有图像',
+  'ui.studioStatsDuration': '平均生成请求耗时 {0} 秒（{1} 条记录）',
   'ui.studioStatsGlobalAnlas': '全部活动的 Anlas：今天 {0} · 本周 {1}',
   'ui.sceneAssetOverview': '素材进度',
   'ui.sceneAssetsAll': '全部',

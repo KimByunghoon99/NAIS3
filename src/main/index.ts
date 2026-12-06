@@ -300,6 +300,7 @@ const startup = app.whenReady().then(async () => {
     // i2i는 합성 단계가 없어 최종 프레임이 곧 결과). 스트리밍 설정 off면 전부 zip.
     const streamingOn = getSetting('gen_streaming') !== '0'
     const useZip = !streamingOn
+    const generationStarted = performance.now()
     const { png, sentPayload } = useZip
       ? await generateImageZip(token, request, buildOpts, signal)
       : await generateImageStream(
@@ -316,6 +317,8 @@ const startup = app.whenReady().then(async () => {
           },
           signal
         )
+
+    const generationMs = Math.round(performance.now() - generationStarted)
 
     // Read the scene at save time from the queue-owned request: deleting the scene during
     // generation clears its sceneId (SQLite may hand the ID to a new scene). A scene that is
@@ -342,6 +345,7 @@ const startup = app.whenReady().then(async () => {
           format: imageFormat,
           localMetadata,
           characterNames,
+          generationMs,
           artistProfileName: request.artistProfileName
         })
       : // 씬 생성은 씬루트/<프리셋>/<씬 이름>/에 모아 저장 (NAIS2와 동일 계층)
@@ -357,6 +361,7 @@ const startup = app.whenReady().then(async () => {
           scenePresetName: scene ? (getPresetName(scene.presetId) ?? undefined) : undefined,
           localMetadata,
           characterNames,
+          generationMs,
           artistProfileName: request.artistProfileName
         })
 
