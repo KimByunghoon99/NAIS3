@@ -141,6 +141,7 @@ import {
   exportZip
 } from './scenes/repo'
 import { exportSceneAssets } from './scenes/asset-export'
+import { getR2SessionStatus, uploadR2SceneAssets } from './r2/scene-upload'
 import {
   importPromptPresetTexts,
   listPromptPresets,
@@ -606,6 +607,8 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
     }, 600)
     return { restarting: true as const }
   })
+  handle('r2:sessionStatus', ({ account }) => ({ available: getR2SessionStatus(account) }))
+  handle('r2:uploadSceneAssets', (request) => uploadR2SceneAssets(request))
   handle('scenes:exportAssets', ({ sceneId }) => exportSceneAssets(sceneId))
   handle('scenes:list', ({ presetId }) => ({ items: listScenes(presetId) }))
   handle('scenes:create', ({ presetId, name }) => ({ id: createScene(presetId, name) }))

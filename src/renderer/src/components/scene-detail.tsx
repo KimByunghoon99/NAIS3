@@ -18,6 +18,7 @@ import type { ImageReviewStatus, SceneImage } from '@shared/types'
 import { PromptEditor } from './prompt-editor'
 import { ReserveCount } from './reserve-count'
 import { SceneAssetSettings } from './scene-asset-settings'
+import { R2AssetUpload } from './r2-asset-upload'
 import { Button } from './ui/button'
 import { useT } from '../lib/i18n'
 import { getCommonNegativePrompt, prependCommonNegatives } from '@shared/common-negatives'
@@ -354,6 +355,7 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
               <Download size={14} /> {t('ui.sceneExportPickedAssets')}
             </Button>
           )}
+          {window.nais.runtime !== 'browser' && scene.assetCode && <R2AssetUpload scene={scene} />}
           {/* 즐겨찾기만 보기 (N4) */}
           <button
             onClick={() => setFavoritesOnly(!favoritesOnly)}

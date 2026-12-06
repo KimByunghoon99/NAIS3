@@ -5,6 +5,7 @@ import type { PromptRule, PromptRuleScope } from './custom/prompt-rules'
 import type { CharacterPromptSlots } from './character-prompt-slots'
 import type { CommonNegatives } from './common-negatives'
 import type { CoverFormat } from './cover-layout'
+import type { R2AssetResult, R2Credentials, R2Destination } from './r2-assets'
 
 export interface CharacterPromptInput {
   prompt: string
@@ -869,7 +870,17 @@ export interface IpcInvokeMap {
     req: {
       id: number
       patch: Partial<
-        Pick<Scene, 'name' | 'prompt' | 'negativePrompt' | 'width' | 'height' | 'reserveCount' | 'assetCode' | 'assetTarget'>
+        Pick<
+          Scene,
+          | 'name'
+          | 'prompt'
+          | 'negativePrompt'
+          | 'width'
+          | 'height'
+          | 'reserveCount'
+          | 'assetCode'
+          | 'assetTarget'
+        >
       >
     }
     res: void
@@ -910,6 +921,19 @@ export interface IpcInvokeMap {
   /** 씬 이미지 폴더 열기 (NAIS3_scene/<프리셋>/<씬>) */
   'scenes:openFolder': { req: { sceneId: number }; res: { ok: boolean } }
   /** 씬 JSON 내보내기/불러오기 (파일 다이얼로그, 활성 프리셋 기준) */
+  'r2:sessionStatus': { req: { account: string }; res: { available: boolean } }
+  'r2:uploadSceneAssets': {
+    req: {
+      sceneId: number
+      destination: R2Destination
+      credentials?: R2Credentials
+      rememberSession: boolean
+    }
+    res: {
+      results: R2AssetResult[]
+      error?: 'invalidDestination' | 'missingCredentials' | 'nothingToUpload'
+    }
+  }
   'scenes:exportAssets': {
     req: { sceneId: number }
     res: { saved: number; skipped: number; missingCode?: boolean; canceled?: boolean }
