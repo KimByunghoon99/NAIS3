@@ -1,3 +1,4 @@
+import { handleRegionModelRequest } from './models/region-model'
 import { app, shell, BrowserWindow, dialog, net, protocol } from 'electron'
 import { join } from 'path'
 import { pathToFileURL } from 'url'
@@ -60,7 +61,17 @@ if (!hasSingleInstanceLock) {
 
 // 생성 이미지 폴더만 렌더러에 노출하는 전용 프로토콜 (CSP/webSecurity 우회 없이 로컬 파일 표시)
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'nais-image', privileges: { secure: true, supportFetchAPI: true, stream: true } }
+  { scheme: 'nais-image', privileges: { secure: true, supportFetchAPI: true, stream: true } },
+  {
+    scheme: 'nais-mask-model',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+      stream: true
+    }
+  }
 ])
 
 function createWindow(): void {
@@ -128,6 +139,8 @@ const startup = app.whenReady().then(async () => {
   // 마이그레이션 중인 DB를 같이 열어 백업·마이그레이션을 중복 실행한다
   if (!hasSingleInstanceLock) return
   electronApp.setAppUserModelId('com.sunanakgo.nais3')
+
+  protocol.handle('nais-mask-model', handleRegionModelRequest)
 
   protocol.handle('nais-image', (request) => {
     const url = new URL(request.url)

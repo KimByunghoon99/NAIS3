@@ -170,7 +170,8 @@ export function CoverEditor({
       drawCover(canvas, source, logo, layout, { width: Number(width), height: Number(height) })
       const base64 = canvas.toDataURL('image/' + format, 0.92)
       if (!base64.startsWith('data:image/' + format + ';')) throw new Error('Encoding unavailable')
-      const result = await window.nais.invoke('images:saveCover', {
+      const result = await window.nais.invoke('images:saveStudioCopy', {
+        purpose: 'cover',
         base64,
         format,
         defaultName: 'cover-' + width + 'x' + height + '.' + format

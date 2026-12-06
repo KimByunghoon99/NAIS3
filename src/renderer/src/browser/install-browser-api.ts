@@ -1025,7 +1025,7 @@ async function dispatch(channel: string, rawRequest: unknown): Promise<unknown> 
     return undefined
   }
   if (channel === 'images:showInFolder') return undefined
-  if (channel === 'images:saveCover') {
+  if (channel === 'images:saveStudioCopy') {
     if (request.format !== 'png' && request.format !== 'webp')
       throw new Error('Invalid cover format')
     download(

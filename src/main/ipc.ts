@@ -11,6 +11,7 @@ import {
 import type { IpcMainInvokeEvent, NativeImage } from 'electron'
 import { showOpenDialog, showSaveDialog } from './dialogs'
 import { applyZoom } from './zoom'
+import { prepareRegionModel } from './models/region-model'
 import { summarizeProduction, type ProductionImageRow } from '../shared/production-stats'
 import { validCoverSize } from '../shared/cover-layout'
 import { isComparisonBatch } from '../shared/artist-comparison'
@@ -1045,7 +1046,8 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
     }
   })
 
-  handle('images:saveCover', async ({ base64, format, defaultName }) => {
+  handle('models:prepareRegion', ({ device }) => prepareRegionModel(device))
+  handle('images:saveStudioCopy', async ({ base64, format, defaultName, purpose }) => {
     if (format !== 'png' && format !== 'webp') throw new Error('Invalid cover format')
     const data = Buffer.from(base64.replace(/^data:[^,]+,/, ''), 'base64')
     const meta = await sharp(data, { limitInputPixels: 4096 * 4096 }).metadata()
@@ -1054,7 +1056,7 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
     }
     const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
     const result = await showSaveDialog(win, {
-      title: t('ui.coverSave'),
+      title: t(purpose === 'masked' ? 'ui.localMaskSaveCopy' : 'ui.coverSave'),
       defaultPath: basename(defaultName),
       filters: [{ name: format.toUpperCase(), extensions: [format] }]
     })

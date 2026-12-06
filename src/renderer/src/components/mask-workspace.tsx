@@ -67,6 +67,7 @@ export function MaskWorkspace({
   initialMaskBase64,
   onConfirm,
   onCancel,
+  onAssist,
   className
 }: {
   imageBase64: string
@@ -75,6 +76,7 @@ export function MaskWorkspace({
   initialMaskBase64?: string
   onConfirm: (maskBase64: string) => void
   onCancel: () => void
+  onAssist?: (maskBase64: string) => void
   className?: string
 }): React.JSX.Element {
   const t = useT()
@@ -607,6 +609,16 @@ export function MaskWorkspace({
           <Redo2 size={17} />
         </ToolButton>
         <div className="mx-1 h-6 w-px shrink-0 bg-line" />
+        {onAssist && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="shrink-0 gap-1"
+            onClick={() => onAssist(exportMask())}
+          >
+            <Scan size={14} /> {t('ui.regionAssistTitle')}
+          </Button>
+        )}
         <Button size="sm" variant="ghost" className="shrink-0 gap-1" onClick={onCancel}>
           <X size={14} /> {t('ui.cancel')}
         </Button>

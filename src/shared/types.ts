@@ -784,8 +784,9 @@ export interface IpcInvokeMap {
     res: { filePath: string; base64: string } | { error: string }
   }
   /** 렌더러 로컬 편집 결과(base64 PNG)를 히스토리에 저장 — 모자이크 등 API 없는 디렉터 로컬 툴용 */
-  'images:saveCover': {
-    req: { base64: string; format: CoverFormat; defaultName: string }
+  'models:prepareRegion': { req: { device: 'webgpu' | 'wasm' }; res: void }
+  'images:saveStudioCopy': {
+    req: { base64: string; format: CoverFormat; defaultName: string; purpose: 'cover' | 'masked' }
     res: { saved: boolean; conflict?: boolean }
   }
   'images:saveLocal': {
