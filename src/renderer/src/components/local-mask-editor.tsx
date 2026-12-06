@@ -44,6 +44,7 @@ export function LocalMaskEditor({
   const [busy, setBusy] = useState(false)
   const [previewReady, setPreviewReady] = useState(false)
   const output = useRef<HTMLCanvasElement>(null)
+  const maskInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     let current = true
@@ -139,6 +140,60 @@ export function LocalMaskEditor({
     }
   }
 
+  const importMask = async (file: File): Promise<void> => {
+    if (!source) return
+    setBusy(true)
+    try {
+      const bitmap = await createImageBitmap(file)
+      try {
+        if (bitmap.width !== source.width || bitmap.height !== source.height)
+          throw new Error('Mask dimensions do not match')
+        const canvas = document.createElement('canvas')
+        canvas.width = bitmap.width
+        canvas.height = bitmap.height
+        const context = canvas.getContext('2d')
+        if (!context) throw new Error('Canvas unavailable')
+        context.fillStyle = 'black'
+        context.fillRect(0, 0, canvas.width, canvas.height)
+        context.drawImage(bitmap, 0, 0)
+        const image = context.getImageData(0, 0, canvas.width, canvas.height)
+        for (let i = 0; i < image.data.length; i += 4) {
+          const value = image.data[i] >= 128 ? 255 : 0
+          image.data[i] = value
+          image.data[i + 1] = value
+          image.data[i + 2] = value
+        }
+        context.putImageData(image, 0, 0)
+        await keepMask(canvas.toDataURL('image/png').split(',')[1])
+      } finally {
+        bitmap.close()
+      }
+    } catch {
+      toast(t('ui.localMaskImportFailed'), 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const exportMask = async (): Promise<void> => {
+    if (!source || !draft) return
+    setBusy(true)
+    try {
+      const result = await window.nais.invoke('images:saveStudioCopy', {
+        base64: draft.maskBase64,
+        format: 'png',
+        purpose: 'masked',
+        defaultName: source.key.slice('studio_mask:'.length, 'studio_mask:'.length + 16) + '-mask.png'
+      })
+      if (result.conflict) toast(t('ui.coverFileExists'), 'error')
+      else if (result.saved) toast(t('ui.saved'), 'success')
+    } catch {
+      toast(t('ui.localMaskSaveFailed'), 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const saveCopy = async (): Promise<void> => {
     if (!source || !draft || !output.current || !previewReady) return
     setBusy(true)
@@ -173,7 +228,28 @@ export function LocalMaskEditor({
       }}
     >
       <DialogContent className="grid h-[min(92vh,940px)] w-[min(95vw,1180px)] max-w-none grid-rows-[auto_minmax(0,1fr)]">
-        <DialogTitle>{t('ui.localMaskTitle')}</DialogTitle>
+        <DialogTitle className="flex items-center justify-between gap-2 pr-8">
+          {t('ui.localMaskTitle')}
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={!source || busy || assisting}
+            onClick={() => maskInput.current?.click()}
+          >
+            {t('ui.localMaskImport')}
+          </Button>
+        </DialogTitle>
+        <input
+          ref={maskInput}
+          type="file"
+          accept="image/png"
+          hidden
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0]
+            event.currentTarget.value = ''
+            if (file) void importMask(file)
+          }}
+        />
         {loading ? (
           <p>{t('ui.loading')}</p>
         ) : (
@@ -224,6 +300,9 @@ export function LocalMaskEditor({
                 </label>
                 <Button variant="ghost" onClick={() => setEditing(true)}>
                   {t('ui.localMaskEdit')}
+                </Button>
+                <Button variant="ghost" disabled={!previewReady || busy} onClick={() => void exportMask()}>
+                  {t('ui.localMaskExport')}
                 </Button>
                 <Button disabled={!previewReady || busy} onClick={() => void saveCopy()}>
                   {t('ui.localMaskSaveCopy')}
