@@ -70,8 +70,11 @@ export function MaskWorkspace({
   height,
   initialMaskBase64,
   assistedMaskBase64,
+  suggestedMaskBase64,
+  labeledActions = false,
   onConfirm,
   onCancel,
+  onDirtyChange,
   onAssist,
   className
 }: {
@@ -80,8 +83,11 @@ export function MaskWorkspace({
   height: number
   initialMaskBase64?: string
   assistedMaskBase64?: string
+  suggestedMaskBase64?: string
+  labeledActions?: boolean
   onConfirm: (maskBase64: string) => void
-  onCancel: () => void
+  onCancel?: () => void
+  onDirtyChange?: (dirty: boolean) => void
   onAssist?: (maskBase64: string) => void
   className?: string
 }): React.JSX.Element {
@@ -216,7 +222,11 @@ export function MaskWorkspace({
         const restored = context.createImageData(width, height)
         for (let i = 0; i < source.data.length; i += 4) {
           if (source.data[i] <= 127 || source.data[i + 3] <= 127) continue
-          restored.data[i] = restored.data[i + 1] = restored.data[i + 2] = restored.data[i + 3] = 255
+          restored.data[i] =
+            restored.data[i + 1] =
+            restored.data[i + 2] =
+            restored.data[i + 3] =
+              255
         }
         accept(restored)
         ready()
@@ -224,8 +234,14 @@ export function MaskWorkspace({
       image.onerror = ready
       image.src = `data:image/png;base64,${base64}`
     }
-    if (initialMaskBase64) load(initialMaskBase64, (data) => { base = data })
-    if (assistedMaskBase64) load(assistedMaskBase64, (data) => { assisted = data })
+    if (initialMaskBase64)
+      load(initialMaskBase64, (data) => {
+        base = data
+      })
+    if (assistedMaskBase64)
+      load(assistedMaskBase64, (data) => {
+        assisted = data
+      })
     return () => {
       cancelled = true
     }
@@ -274,7 +290,7 @@ export function MaskWorkspace({
       else if (event.code === 'KeyR') setTool('rectangle')
       else if (event.key === '[') setAndPersistBrush(Math.max(2, brushSize - 2))
       else if (event.key === ']') setAndPersistBrush(Math.min(512, brushSize + 2))
-      else if (event.key === 'Escape') onCancel()
+      else if (event.key === 'Escape') onCancel?.()
     }
   })
 
@@ -292,6 +308,7 @@ export function MaskWorkspace({
     persist('inpaint_brush', value)
   }
   function pushAction(action: MaskAction): void {
+    onDirtyChange?.(true)
     actions.current = actions.current.slice(0, historyIndex.current)
     actions.current.push(action)
     historyIndex.current = actions.current.length
@@ -309,11 +326,13 @@ export function MaskWorkspace({
   function undo(): void {
     if (historyIndex.current <= 0) return
     historyIndex.current--
+    onDirtyChange?.(historyIndex.current > 0)
     replayHistory()
   }
   function redo(): void {
     if (historyIndex.current >= actions.current.length) return
     historyIndex.current++
+    onDirtyChange?.(true)
     replayHistory()
   }
   function sourcePoint(event: ReactPointerEvent): Point {
@@ -436,6 +455,7 @@ export function MaskWorkspace({
     } else if (activeStroke.current) {
       const action = activeStroke.current
       activeStroke.current = null
+      onDirtyChange?.(true)
       actions.current = actions.current.slice(0, historyIndex.current)
       actions.current.push(action)
       historyIndex.current = actions.current.length
@@ -484,6 +504,17 @@ export function MaskWorkspace({
             className="pointer-events-none absolute inset-0 h-full w-full"
             style={{ opacity: maskOpacity / 100, imageRendering: 'pixelated' }}
           />
+          {suggestedMaskBase64 && (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0 bg-teal-400/50"
+              style={{
+                maskImage: 'url(data:image/png;base64,' + suggestedMaskBase64 + ')',
+                maskMode: 'luminance',
+                maskSize: '100% 100%'
+              }}
+            />
+          )}
           <canvas
             ref={cursorCanvasRef}
             width={width}
@@ -607,13 +638,15 @@ export function MaskWorkspace({
         >
           <Trash2 size={17} />
         </ToolButton>
-        {onAssist && <ToolButton
-          active={false}
-          title={t('ui.localMaskSmooth')}
-          onClick={() => pushAction({ type: 'smooth' })}
-        >
-          <Spline size={15} />
-        </ToolButton>}
+        {onAssist && (
+          <ToolButton
+            active={false}
+            title={t('ui.localMaskSmooth')}
+            onClick={() => pushAction({ type: 'smooth' })}
+          >
+            <Spline size={15} />
+          </ToolButton>
+        )}
         <ToolButton active={false} title={t('ui.inpaintFitToView')} onClick={resetView}>
           <Maximize2 size={16} />
         </ToolButton>
@@ -645,16 +678,18 @@ export function MaskWorkspace({
             <Scan size={14} /> {t('ui.regionAssistTitle')}
           </Button>
         )}
-        <Button size="sm" variant="ghost" className="shrink-0 gap-1" onClick={onCancel}>
-          <X size={14} /> {t('ui.cancel')}
-        </Button>
+        {onCancel && (
+          <Button size="sm" variant="ghost" className="shrink-0 gap-1" onClick={onCancel}>
+            <X size={14} /> {t('ui.cancel')}
+          </Button>
+        )}
         <Button
           size="sm"
           variant="accent"
           className="shrink-0 gap-1"
           onClick={() => onConfirm(exportMask())}
         >
-          <Check size={14} /> {t('ui.directorApply')}
+          <Check size={14} /> {t(labeledActions ? 'ui.maskSaveDraft' : 'ui.directorApply')}
         </Button>
       </div>
     </div>

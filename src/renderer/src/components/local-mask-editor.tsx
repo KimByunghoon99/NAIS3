@@ -12,16 +12,18 @@ import { useT } from '../lib/i18n'
 import { toast } from '../stores/toast-store'
 import { askConfirm, askText } from '../stores/dialog-store'
 import { Button } from './ui/button'
-import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
+import { ZoomableImageStage } from './image-viewport'
 import { MaskWorkspace } from './mask-workspace'
 import { RegionAssist, type RegionMask } from './region-assist'
 
 export function LocalMaskEditor({
   filePath,
-  close
+  suggestedMaskBase64,
+  onDirtyChange
 }: {
   filePath: string
-  close: () => void
+  suggestedMaskBase64?: string
+  onDirtyChange?: (dirty: boolean) => void
 }): React.JSX.Element {
   const t = useT()
   const [source, setSource] = useState<MaskSource | null>(null)
@@ -40,7 +42,22 @@ export function LocalMaskEditor({
   const [previewReady, setPreviewReady] = useState(false)
   const [showOriginal, setShowOriginal] = useState(false)
   const output = useRef<HTMLCanvasElement>(null)
+  const unsaved = useRef(false)
   const maskInput = useRef<HTMLInputElement>(null)
+
+  const setDirty = (value: boolean): void => {
+    unsaved.current = value
+    onDirtyChange?.(value)
+  }
+
+  async function clearWorkingMask(): Promise<boolean> {
+    if (unsaved.current && !(await askConfirm(t('ui.maskDiscardChanges'), { danger: true })))
+      return false
+    setWorkingMask(undefined)
+    setAssistedMask(undefined)
+    setDirty(false)
+    return true
+  }
 
   useEffect(() => {
     let current = true
@@ -136,6 +153,7 @@ export function LocalMaskEditor({
     setWorkingMask(undefined)
     setAssistedMask(undefined)
     setEditing(false)
+    setDirty(false)
   }
 
   const mergeRegion = async (region: RegionMask): Promise<void> => {
@@ -146,6 +164,7 @@ export function LocalMaskEditor({
     try {
       const base = workingMask ?? layer?.maskBase64
       setAssistedMask(await regionMaskData(region, base ? { maskBase64: base, fill } : null))
+      setDirty(true)
       setAssisting(false)
     } catch {
       toast(t('ui.regionAssistFailed'), 'error')
@@ -240,226 +259,264 @@ export function LocalMaskEditor({
     }
   }
 
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !busy) close()
-      }}
-    >
-      <DialogContent className="grid h-[min(92vh,940px)] w-[min(95vw,1180px)] max-w-none grid-rows-[auto_minmax(0,1fr)]">
-        <DialogTitle className="flex items-center justify-between gap-2 pr-8">
-          {t('ui.localMaskTitle')}
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={!source || busy || assisting}
-            onClick={() => maskInput.current?.click()}
-          >
-            {t('ui.localMaskImport')}
-          </Button>
-        </DialogTitle>
-        <input
-          ref={maskInput}
-          type="file"
-          accept="image/png"
-          hidden
-          onChange={(event) => {
-            const file = event.currentTarget.files?.[0]
-            event.currentTarget.value = ''
-            if (file) void importMask(file)
-          }}
-        />
-        {loading ? (
-          <p>{t('ui.loading')}</p>
+  const header = (
+    <>
+      <span>{t('ui.localMaskTitle')}</span>
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={!source || busy || assisting}
+        onClick={() => maskInput.current?.click()}
+      >
+        {t('ui.localMaskImport')}
+      </Button>
+    </>
+  )
+
+  const content = (
+    <>
+      <input
+        ref={maskInput}
+        type="file"
+        accept="image/png"
+        hidden
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0]
+          event.currentTarget.value = ''
+          if (file) void importMask(file)
+        }}
+      />
+      {loading ? (
+        <p>{t('ui.loading')}</p>
+      ) : (
+        source &&
+        (assisting ? (
+          <RegionAssist
+            base64={source.base64}
+            width={source.width}
+            height={source.height}
+            cancel={() => setAssisting(false)}
+            apply={(region) => void mergeRegion(region)}
+          />
+        ) : editing ? (
+          <MaskWorkspace
+            key={activeLayer ?? 'new-layer'}
+            imageBase64={source.base64}
+            width={source.width}
+            height={source.height}
+            initialMaskBase64={workingMask ?? layer?.maskBase64}
+            assistedMaskBase64={assistedMask}
+            suggestedMaskBase64={suggestedMaskBase64}
+            labeledActions
+            onAssist={
+              window.nais.runtime === 'browser'
+                ? undefined
+                : (maskBase64) => {
+                    setWorkingMask(maskBase64)
+                    setAssistedMask(undefined)
+                    setAssisting(true)
+                  }
+            }
+            onConfirm={(maskBase64) => void keepMask(maskBase64)}
+            onDirtyChange={setDirty}
+            onCancel={
+              draft
+                ? () => {
+                    setWorkingMask(undefined)
+                    setAssistedMask(undefined)
+                    setEditing(false)
+                    setDirty(false)
+                  }
+                : undefined
+            }
+          />
         ) : (
-          source &&
-          (assisting ? (
-            <RegionAssist
-              base64={source.base64}
-              width={source.width}
-              height={source.height}
-              cancel={() => setAssisting(false)}
-              apply={(region) => void mergeRegion(region)}
-            />
-          ) : editing ? (
-            <MaskWorkspace
-              imageBase64={source.base64}
-              width={source.width}
-              height={source.height}
-              initialMaskBase64={workingMask ?? layer?.maskBase64}
-              assistedMaskBase64={assistedMask}
-              onAssist={
-                window.nais.runtime === 'browser'
-                  ? undefined
-                  : (maskBase64) => {
-                      setWorkingMask(maskBase64)
-                      setAssistedMask(undefined)
-                      setAssisting(true)
-                    }
-              }
-              onConfirm={(maskBase64) => void keepMask(maskBase64)}
-              onCancel={
-                draft
-                  ? () => {
-                      setWorkingMask(undefined)
-                      setAssistedMask(undefined)
-                      setEditing(false)
-                    }
-                  : close
-              }
-            />
-          ) : (
-            <div className="flex min-h-0 flex-col gap-2">
-              <div className="grid min-h-0 flex-1 place-items-center overflow-hidden rounded border border-line bg-surface-2">
-                {showOriginal && (
-                  <img
-                    src={'data:image/png;base64,' + source.base64}
-                    className="max-h-full max-w-full object-contain"
-                    alt={t('ui.localMaskOriginal')}
-                  />
-                )}
-                <canvas
-                  hidden={showOriginal}
-                  ref={output}
-                  className="max-h-full max-w-full object-contain"
-                  aria-label={t('ui.localMaskPreview')}
-                />
-              </div>
-              <div className="flex shrink-0 flex-wrap items-center gap-2">
-                <label className="flex items-center gap-1.5 text-[12px]">
-                  {t('ui.localMaskFill')}
-                  <select
-                    value={fill}
-                    disabled={!layer || busy}
-                    onChange={(event) => {
-                      const color = event.target.value as MaskFill
-                      void persistLayers(
-                        layers.map((item) =>
-                          item.id === activeLayer ? { ...item, fill: color } : item
-                        )
-                      ).then((saved) => {
-                        if (saved) setFill(color)
-                      })
-                    }}
-                    className="rounded border border-line bg-surface-2 p-1"
-                  >
-                    <option value="white">{t('ui.localMaskWhite')}</option>
-                    <option value="black">{t('ui.localMaskBlack')}</option>
-                  </select>
-                </label>
-                <select
-                  aria-label={t('ui.localMaskLayers')}
-                  value={activeLayer ?? ''}
-                  onChange={(event) => {
-                    const selected = layers.find((item) => item.id === event.target.value)
-                    if (selected) {
-                      setActiveLayer(selected.id)
-                      setFill(selected.fill)
-                    }
-                  }}
-                  className="rounded border border-line bg-surface-2 p-1"
-                >
-                  {layers.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-                <Button
-                  variant="ghost"
-                  disabled={busy || layers.length >= 12}
-                  onClick={() => {
-                    setActiveLayer(null)
-                    setFill('white')
-                    setEditing(true)
-                  }}
-                >
-                  {t('ui.localMaskAddLayer')}
-                </Button>
-                <Button
-                  variant="ghost"
-                  disabled={busy || !layer}
-                  onClick={() => {
-                    void persistLayers(
-                      layers.map((item) =>
-                        item.id === activeLayer ? { ...item, visible: !item.visible } : item
-                      )
-                    )
-                  }}
-                >
-                  {t(layer?.visible ? 'ui.localMaskHideLayer' : 'ui.localMaskShowLayer')}
-                </Button>
-                <Button
-                  variant="ghost"
-                  disabled={busy || !layer}
-                  onClick={() => {
-                    if (!layer) return
-                    void askText(t('ui.localMaskRenameLayer'), layer.name).then((name) => {
-                      if (name?.trim())
-                        void persistLayers(
-                          layers.map((item) =>
-                            item.id === layer.id ? { ...item, name: name.trim() } : item
-                          )
-                        )
-                    })
-                  }}
-                >
-                  {t('ui.localMaskRenameLayer')}
-                </Button>
-                <Button
-                  variant="ghost"
-                  disabled={busy || !layer || layers.length < 2}
-                  onClick={() => {
-                    if (!layer) return
-                    void askConfirm(t('ui.localMaskDeleteLayer'), { danger: true }).then(
-                      async (confirmed) => {
-                        if (!confirmed) return
-                        const next = layers.filter((item) => item.id !== layer.id)
-                        if (await persistLayers(next)) {
-                          setActiveLayer(next[0].id)
-                          setFill(next[0].fill)
-                        }
-                      }
-                    )
-                  }}
-                >
-                  {t('ui.localMaskDeleteLayer')}
-                </Button>
-                <Button
-                  variant="ghost"
-                  aria-pressed={showOriginal}
-                  onClick={() => setShowOriginal((value) => !value)}
-                >
-                  {t('ui.localMaskOriginal')}
-                </Button>
-                <Button variant="ghost" onClick={() => setEditing(true)}>
-                  {t('ui.localMaskEdit')}
-                </Button>
-                <Button
-                  variant="ghost"
-                  disabled={!previewReady || busy}
-                  onClick={() => void exportMask()}
-                >
-                  {t('ui.localMaskExport')}
-                </Button>
-                <select
-                  aria-label={t('ui.localMaskFormat')}
-                  value={format}
-                  onChange={(event) => setFormat(event.target.value as 'png' | 'webp')}
-                  className="rounded border border-line bg-surface-2 p-1"
-                >
-                  <option value="webp">WebP</option>
-                  <option value="png">PNG</option>
-                </select>
-                <Button disabled={!previewReady || busy} onClick={() => void saveCopy()}>
-                  {t('ui.localMaskSaveCopy')}
-                </Button>
-              </div>
+          <div className="flex min-h-0 flex-col gap-2">
+            <div className="relative min-h-0 flex-1 overflow-hidden rounded border border-line bg-surface-2">
+              <ZoomableImageStage
+                width={source.width}
+                height={source.height}
+                dragToPan
+                frame={
+                  <>
+                    {showOriginal && (
+                      <img
+                        src={'data:image/png;base64,' + source.base64}
+                        className="absolute inset-0 h-full w-full select-none"
+                        draggable={false}
+                        alt={t('ui.localMaskOriginal')}
+                      />
+                    )}
+                    <canvas
+                      hidden={showOriginal}
+                      ref={output}
+                      className="absolute inset-0 h-full w-full"
+                      aria-label={t('ui.localMaskPreview')}
+                    />
+                  </>
+                }
+              />
             </div>
-          ))
-        )}
-      </DialogContent>
-    </Dialog>
+          </div>
+        ))
+      )}
+    </>
+  )
+
+  const layerControls = (
+    <div className="flex shrink-0 flex-wrap items-center gap-2">
+      <label className="flex items-center gap-1.5 text-[12px]">
+        {t('ui.localMaskFill')}
+        <select
+          value={fill}
+          disabled={busy || assisting}
+          onChange={(event) => {
+            const color = event.target.value as MaskFill
+            if (!layer) {
+              setFill(color)
+              return
+            }
+            void persistLayers(
+              layers.map((item) => (item.id === activeLayer ? { ...item, fill: color } : item))
+            ).then((saved) => {
+              if (saved) setFill(color)
+            })
+          }}
+          className="rounded border border-line bg-surface-2 p-1"
+        >
+          <option value="white">{t('ui.localMaskWhite')}</option>
+          <option value="black">{t('ui.localMaskBlack')}</option>
+        </select>
+      </label>
+      <select
+        aria-label={t('ui.localMaskLayers')}
+        value={activeLayer ?? ''}
+        disabled={busy || assisting || !layers.length}
+        onChange={(event) => {
+          const selected = layers.find((item) => item.id === event.target.value)
+          if (selected && selected.id !== activeLayer)
+            void clearWorkingMask().then((ok) => {
+              if (!ok) return
+              setActiveLayer(selected.id)
+              setFill(selected.fill)
+            })
+        }}
+        className="rounded border border-line bg-surface-2 p-1"
+      >
+        {!activeLayer && <option value="">{t('ui.localMaskLayers')}</option>}
+        {layers.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.name}
+          </option>
+        ))}
+      </select>
+      <Button
+        variant="ghost"
+        disabled={busy || assisting || !layer || layers.length >= 12}
+        onClick={() =>
+          void clearWorkingMask().then((ok) => {
+            if (!ok) return
+            setActiveLayer(null)
+            setFill('white')
+            setEditing(true)
+          })
+        }
+      >
+        {t('ui.localMaskAddLayer')}
+      </Button>
+      <Button
+        variant="ghost"
+        disabled={busy || assisting || !layer}
+        onClick={() => {
+          void persistLayers(
+            layers.map((item) =>
+              item.id === activeLayer ? { ...item, visible: !item.visible } : item
+            )
+          )
+        }}
+      >
+        {t(layer?.visible ? 'ui.localMaskHideLayer' : 'ui.localMaskShowLayer')}
+      </Button>
+      <Button
+        variant="ghost"
+        disabled={busy || assisting || !layer}
+        onClick={() => {
+          if (!layer) return
+          void askText(t('ui.localMaskRenameLayer'), layer.name).then((name) => {
+            if (name?.trim())
+              void persistLayers(
+                layers.map((item) => (item.id === layer.id ? { ...item, name: name.trim() } : item))
+              )
+          })
+        }}
+      >
+        {t('ui.localMaskRenameLayer')}
+      </Button>
+      <Button
+        variant="ghost"
+        disabled={busy || assisting || editing || !layer || layers.length < 2}
+        onClick={() => {
+          if (!layer) return
+          void askConfirm(t('ui.localMaskDeleteLayer'), { danger: true }).then(
+            async (confirmed) => {
+              if (!confirmed) return
+              const next = layers.filter((item) => item.id !== layer.id)
+              if (await persistLayers(next)) {
+                setActiveLayer(next[0].id)
+                setFill(next[0].fill)
+              }
+            }
+          )
+        }}
+      >
+        {t('ui.localMaskDeleteLayer')}
+      </Button>
+      <Button
+        variant="ghost"
+        disabled={editing || assisting}
+        aria-pressed={showOriginal}
+        onClick={() => setShowOriginal((value) => !value)}
+      >
+        {t('ui.localMaskOriginal')}
+      </Button>
+      <Button
+        variant="ghost"
+        disabled={assisting || busy || (editing && !draft)}
+        onClick={() => {
+          if (!editing) setEditing(true)
+          else
+            void clearWorkingMask().then((ok) => {
+              if (ok) setEditing(false)
+            })
+        }}
+      >
+        {t(editing ? 'ui.localMaskPreview' : 'ui.localMaskEdit')}
+      </Button>
+      <Button variant="ghost" disabled={!previewReady || busy} onClick={() => void exportMask()}>
+        {t('ui.localMaskExport')}
+      </Button>
+      <select
+        aria-label={t('ui.localMaskFormat')}
+        value={format}
+        onChange={(event) => setFormat(event.target.value as 'png' | 'webp')}
+        className="rounded border border-line bg-surface-2 p-1"
+      >
+        <option value="webp">WebP</option>
+        <option value="png">PNG</option>
+      </select>
+      <Button disabled={!previewReady || busy} onClick={() => void saveCopy()}>
+        {t('ui.localMaskSaveCopy')}
+      </Button>
+    </div>
+  )
+
+  return (
+    <section className="grid min-h-0 min-w-0 flex-1 grid-rows-[auto_minmax(0,1fr)_auto] gap-2">
+      <div className="flex items-center justify-between gap-2 text-[13px] font-medium">
+        {header}
+      </div>
+      {content}
+      {source && layerControls}
+    </section>
   )
 }

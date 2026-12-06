@@ -14,7 +14,7 @@ import {
 import { toast } from '../stores/toast-store'
 import { useState } from 'react'
 import { CoverEditor } from './cover-editor'
-import { LocalMaskEditor } from './local-mask-editor'
+import { openMaskTargets } from '../stores/mask-targets-store'
 import { useT } from '../lib/i18n'
 import { openInDirector } from '../stores/director-store'
 import { setI2iSource, useGenerationStore } from '../stores/generation-store'
@@ -52,7 +52,6 @@ export function ImageContextMenu({
 }): React.JSX.Element {
   const t = useT()
   const [coverOpen, setCoverOpen] = useState(false)
-  const [maskOpen, setMaskOpen] = useState(false)
   const startInpaint = useGenerationStore((s) => s.startInpaintFromPath)
   const showMeta = useMetadataStore((s) => s.show)
   return (
@@ -71,7 +70,19 @@ export function ImageContextMenu({
             <Wand2 size={13} className="text-hue-violet" /> {t('ui.openInDirectorTools')}
           </ContextMenuItem>
           <ContextMenuSeparator />
-          <ContextMenuItem onSelect={() => setMaskOpen(true)}>
+          <ContextMenuItem
+            onSelect={() =>
+              openMaskTargets([
+                {
+                  id: 0,
+                  filePath,
+                  name: filePath.startsWith('data:')
+                    ? t('ui.maskPage')
+                    : (filePath.split(/[\\/]/).at(-1) ?? t('ui.maskPage'))
+                }
+              ])
+            }
+          >
             <Layers size={13} className="text-hue-pink" /> {t('ui.localMaskTitle')}
           </ContextMenuItem>
           <ContextMenuItem onSelect={() => setCoverOpen(true)}>
@@ -120,7 +131,6 @@ export function ImageContextMenu({
         </ContextMenuContent>
       </ContextMenu>
       {coverOpen && <CoverEditor filePath={filePath} close={() => setCoverOpen(false)} />}
-      {maskOpen && <LocalMaskEditor filePath={filePath} close={() => setMaskOpen(false)} />}
     </>
   )
 }

@@ -69,12 +69,16 @@ export function ZoomableImageStage({
   width,
   height,
   children,
+  frame,
+  dragToPan = false,
   className
 }: {
-  src: string
+  src?: string
   width: number
   height: number
   children?: React.ReactNode
+  frame?: React.ReactNode
+  dragToPan?: boolean
   className?: string
 }): React.JSX.Element {
   const {
@@ -88,23 +92,33 @@ export function ZoomableImageStage({
     movePan,
     endPan,
     panning
-  } = useImageViewport(width, height)
+  } = useImageViewport(width, height, 16, dragToPan)
   return (
     <div
       ref={viewportRef}
       className={cn(
         'absolute inset-0 overflow-hidden',
-        panning ? 'cursor-grabbing' : 'cursor-default',
+        panning ? 'cursor-grabbing' : dragToPan ? 'cursor-grab' : 'cursor-default',
+        dragToPan && 'touch-none',
         className
       )}
-      onPointerDown={beginPan}
+      onPointerDown={(event) => {
+        if (!(event.target as Element).closest('button')) beginPan(event, dragToPan)
+      }}
       onPointerMove={movePan}
       onPointerUp={endPan}
       onPointerCancel={endPan}
       onDoubleClick={resetView}
     >
       <div className="pointer-events-none absolute will-change-transform" style={frameStyle}>
-        <img src={src} className="h-full w-full select-none object-fill" draggable={false} alt="" />
+        {frame ?? (
+          <img
+            src={src}
+            className="h-full w-full select-none object-fill"
+            draggable={false}
+            alt=""
+          />
+        )}
       </div>
       <ZoomControls
         className="absolute right-3 top-3 z-20"

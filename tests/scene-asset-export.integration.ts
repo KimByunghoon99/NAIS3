@@ -1,4 +1,5 @@
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'fs'
+import { rm } from 'fs/promises'
 import { join } from 'path'
 import { tmpdir } from 'os'
 import { expect, it, vi } from 'vitest'
@@ -47,6 +48,9 @@ it('removes embedded metadata and writes independent outfit numbers without over
     expect(readFileSync(join(folder, 'N1', '1.webp'))).toEqual(output)
     expect(readdirSync(join(folder, 'N1'))).toEqual(['1.webp'])
   } finally {
-    rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 })
+    // Windows may briefly lock a freshly written image while its contents are scanned.
+    await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 }).catch(
+      () => {}
+    )
   }
 })

@@ -13,6 +13,7 @@ import { Toaster } from './components/toaster'
 import { PreviewPane } from './components/preview-pane'
 import { DirectorMode } from './components/director-mode'
 import { InpaintHost } from './components/inpaint-host'
+import { MaskMode } from './components/mask-mode'
 import { LibraryMode } from './components/library-mode'
 import { ArtistTagsDialog } from './components/artist-tags-dialog'
 import { MetadataDialog } from './components/metadata-dialog'
@@ -152,17 +153,23 @@ export default function App(): React.JSX.Element {
           transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
         >
           <SidePageHost>
-            <LeftPanel />
+            {centerMode !== 'mask' && <LeftPanel />}
             {/* 접히는 패널이 이 아래로 들어간다 — 바탕을 칠하고 위에 쌓아 패널을 가린다 */}
             <main className="relative z-10 flex min-h-0 min-w-0 flex-1 bg-paper">
-              <CoverShadow side="left" />
-              <CoverShadow side="right" />
+              {centerMode !== 'mask' && (
+                <>
+                  <CoverShadow side="left" />
+                  <CoverShadow side="right" />
+                </>
+              )}
               {centerMode === 'scene' ? (
                 <SceneMode />
               ) : centerMode === 'director' ? (
                 <DirectorMode />
               ) : centerMode === 'library' ? (
                 <LibraryMode />
+              ) : centerMode === 'mask' ? (
+                <MaskMode />
               ) : webActive ? null : (
                 <PreviewPane />
               )}
@@ -174,7 +181,7 @@ export default function App(): React.JSX.Element {
                 </div>
               )}
             </main>
-            <RightPanel />
+            {centerMode !== 'mask' && <RightPanel />}
           </SidePageHost>
         </motion.div>
         <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />

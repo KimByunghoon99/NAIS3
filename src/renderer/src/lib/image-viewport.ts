@@ -30,7 +30,7 @@ export function useImageViewport(
   zoomIn: () => void
   zoomOut: () => void
   resetView: () => void
-  beginPan: (event: ReactPointerEvent) => boolean
+  beginPan: (event: ReactPointerEvent, allowPrimary?: boolean) => boolean
   movePan: (event: ReactPointerEvent) => boolean
   endPan: (event: ReactPointerEvent) => void
   panning: boolean
@@ -145,8 +145,9 @@ export function useImageViewport(
     return () => viewport.removeEventListener('wheel', onWheel)
   }, [imageKey])
 
-  function beginPan(event: ReactPointerEvent): boolean {
-    if (event.button !== 1 && !(event.button === 0 && spaceHeld.current)) return false
+  function beginPan(event: ReactPointerEvent, allowPrimary = false): boolean {
+    if (event.button !== 1 && !(event.button === 0 && (allowPrimary || spaceHeld.current)))
+      return false
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
     panStart.current = {

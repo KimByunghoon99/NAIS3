@@ -47,7 +47,7 @@ import { ReserveCount } from './reserve-count'
 import { ProjectSwitcher } from './project-switcher'
 import { ProductionStatsDialog } from './production-stats-dialog'
 import { SceneCastDialog } from './scene-cast-dialog'
-import { BatchMaskDialog } from './batch-mask-dialog'
+import { openMaskTargets } from '../stores/mask-targets-store'
 import { SceneDetail } from './scene-detail'
 import { SceneAssetOverview } from './scene-asset-overview'
 import { SortableList, SortableRow } from './sortable-list'
@@ -634,10 +634,10 @@ function BulkBar(): React.JSX.Element {
   const t = useT()
 
   const [picking, setPicking] = useState(false)
-  const [batchMasks, setBatchMasks] = useState<Scene[] | null>(null)
   async function pickCovers(): Promise<void> {
     const { scenes, load } = useScenesStore.getState()
-    const covers = scenes.filter((scene) => selection.has(scene.id) && scene.thumbnailPath)
+    const covers = scenes
+      .filter((scene) => selection.has(scene.id) && scene.thumbnailPath)
       .map((scene) => ({ sceneId: scene.id, filePath: scene.thumbnailPath }))
     setPicking(true)
     try {
@@ -678,16 +678,27 @@ function BulkBar(): React.JSX.Element {
       <Button size="sm" variant="ghost" onClick={() => selectIncomplete('belowTarget')}>
         {t('ui.selectScenesBelowAssetTarget')}
       </Button>
-      <Button size="sm" variant="ghost" disabled={disabled || picking} onClick={() => void pickCovers()}>
+      <Button
+        size="sm"
+        variant="ghost"
+        disabled={disabled || picking}
+        onClick={() => void pickCovers()}
+      >
         {t('ui.pickSceneCovers')}
       </Button>
-      <Button size="sm" variant="ghost" disabled={disabled} onClick={() => {
-        const covers = useScenesStore.getState().scenes.filter((scene) => selection.has(scene.id) && scene.thumbnailPath)
-        if (covers.length) setBatchMasks(covers)
-      }}>
+      <Button
+        size="sm"
+        variant="ghost"
+        disabled={disabled}
+        onClick={() => {
+          const covers = useScenesStore
+            .getState()
+            .scenes.filter((scene) => selection.has(scene.id) && scene.thumbnailPath)
+          openMaskTargets(covers.map((scene) => ({ ...scene, filePath: scene.thumbnailPath })))
+        }}
+      >
         {t('ui.batchMaskTitle')}
       </Button>
-      {batchMasks && <BatchMaskDialog targets={batchMasks.map((scene) => ({ ...scene, filePath: scene.thumbnailPath }))} close={() => setBatchMasks(null)} />}
 
       <Button size="sm" variant="ghost" onClick={clearSelection} disabled={disabled}>
         {t('ui.clear')}

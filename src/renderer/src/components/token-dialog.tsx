@@ -245,6 +245,7 @@ const TOGGLABLE_PAGES: { id: CenterMode; label: MessageId }[] = [
   { id: 'scene', label: 'ui.scene' },
   { id: 'director', label: 'ui.director' },
   { id: 'library', label: 'ui.library' },
+  { id: 'mask', label: 'ui.maskPage' },
   { id: 'websearch', label: 'ui.web' }
 ]
 

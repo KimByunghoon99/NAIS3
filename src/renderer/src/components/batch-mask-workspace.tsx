@@ -17,35 +17,47 @@ import {
 import { createRegionClient, preferenceKey } from '../lib/region-client'
 import { useT } from '../lib/i18n'
 import { toast } from '../stores/toast-store'
+import { askConfirm } from '../stores/dialog-store'
 import { LocalMaskEditor } from './local-mask-editor'
 import { Button } from './ui/button'
-import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
+import type { BatchMaskTarget } from '../stores/mask-targets-store'
 
-export type BatchMaskTarget = {
-  id: number
-  name: string
-  filePath: string
-  assetCode?: string | null
-}
 type Entry = {
   target: BatchMaskTarget
   draft?: MaskDraft
   state?: 'ready' | 'empty' | 'failed' | 'approved'
 }
 
-export function BatchMaskDialog({
+export function BatchMaskWorkspace({
   targets,
-  close
+  sourceControls
 }: {
   targets: BatchMaskTarget[]
-  close: () => void
+  sourceControls: React.ReactNode
 }): React.JSX.Element {
   const t = useT()
-  const [rows, setRows] = useState<Entry[]>(() => targets.map((target) => ({ target })))
-  const [index, setIndex] = useState(0)
-  const [image, setImage] = useState('')
-  const [mask, setMask] = useState<MaskDraft | null>(null)
-  const [editing, setEditing] = useState(false)
+  const [results, setResults] = useState<Record<number, Entry>>({})
+  const rows = targets.map((target) => {
+    const result = results[target.id]
+    return result?.target.filePath === target.filePath ? { ...result, target } : { target }
+  })
+  const [selected, setSelected] = useState<Set<number> | null>(null)
+  const [currentId, setCurrentId] = useState<number>()
+  const [editorRevision, setEditorRevision] = useState(0)
+  const dirty = useRef(false)
+  const [query, setQuery] = useState('')
+  const visibleRows = rows.filter(({ target }) =>
+    target.name.toLowerCase().includes(query.trim().toLowerCase())
+  )
+  const chosenRows = selected ? rows.filter(({ target }) => selected.has(target.id)) : rows
+  const choose = (id: number): void => {
+    setSelected((previous) => {
+      const next = new Set(previous ?? rows.map((row) => row.target.id))
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
   const [busy, setBusy] = useState(false)
   const [format, setFormat] = useState<'png' | 'webp' | 'mask'>('webp')
   const [completed, setCompleted] = useState(0)
@@ -58,7 +70,7 @@ export function BatchMaskDialog({
   const [includeUnmasked, setIncludeUnmasked] = useState(false)
   const desktop = window.nais.runtime !== 'browser'
   const client = useRef<ReturnType<typeof createRegionClient> | null>(null)
-  const item = rows[index]
+  const item = rows.find((row) => row.target.id === currentId) ?? rows[0]
 
   useEffect(() => () => client.current?.close(), [])
   useEffect(() => {
@@ -92,26 +104,6 @@ export function BatchMaskDialog({
     return result.directory
   }
 
-  useEffect(() => {
-    if (!item || editing) return
-    let live = true
-    setImage('')
-    setMask(null)
-    void openMaskSource(item.target.filePath)
-      .then(async (source) => {
-        const draft =
-          item.draft ??
-          readMaskDraft((await window.nais.invoke('settings:get', { key: source.key })).value)
-        if (!live) return
-        setMask(draft)
-        setImage(source.base64)
-      })
-      .catch(() => {})
-    return () => {
-      live = false
-    }
-  }, [item, editing])
-
   async function suggestAll(): Promise<void> {
     setBusy(true)
     setCompleted(0)
@@ -127,7 +119,7 @@ export function BatchMaskDialog({
       }
       const runner = createRegionClient()
       client.current = runner
-      for (const row of rows) {
+      for (const row of chosenRows) {
         if (client.current !== runner) break
         let next: Entry
         try {
@@ -146,7 +138,7 @@ export function BatchMaskDialog({
           next = { target: row.target, state: 'failed' }
         }
         if (client.current !== runner) break
-        setRows((items) => items.map((item) => (item.target.id === row.target.id ? next : item)))
+        setResults((items) => ({ ...items, [row.target.id]: next }))
         setCompleted((count) => count + 1)
       }
     } catch {
@@ -158,8 +150,20 @@ export function BatchMaskDialog({
     }
   }
 
+  async function confirmLeaving(): Promise<boolean> {
+    if (dirty.current && !(await askConfirm(t('ui.maskDiscardChanges'), { danger: true })))
+      return false
+    dirty.current = false
+    return true
+  }
+
+  async function openImage(id: number): Promise<void> {
+    if (id === item?.target.id || !(await confirmLeaving())) return
+    setCurrentId(id)
+  }
+
   async function approve(): Promise<void> {
-    if (!item?.draft) return
+    if (!item?.draft || !(await confirmLeaving())) return
     setBusy(true)
     try {
       const source = await openMaskSource(item.target.filePath)
@@ -189,11 +193,11 @@ export function BatchMaskDialog({
         }
       ])
       await window.nais.invoke('settings:set', { key: source.key, value: JSON.stringify(merged) })
-      setRows((items) =>
-        items.map((row) =>
-          row.target.id === item.target.id ? { target: row.target, state: 'approved' } : row
-        )
-      )
+      setResults((items) => ({
+        ...items,
+        [item.target.id]: { target: item.target, state: 'approved' }
+      }))
+      setEditorRevision((value) => value + 1)
     } catch {
       toast(t('ui.localMaskSaveFailed'), 'error')
     } finally {
@@ -210,7 +214,7 @@ export function BatchMaskDialog({
       let count = 0
       let bytes = 0
       const manifest: { image: string; mask: string; width: number; height: number }[] = []
-      for (const { target } of rows) {
+      for (const { target } of chosenRows) {
         try {
           const source = await openMaskSource(target.filePath)
           const { value } = await window.nais.invoke('settings:get', { key: source.key })
@@ -285,7 +289,7 @@ export function BatchMaskDialog({
         })
       })
       const pending: { row: Entry; draft: MaskDraft | null }[] = []
-      for (const row of rows) {
+      for (const row of chosenRows) {
         try {
           const source = await openMaskSource(row.target.filePath)
           const draft = readMaskDraft(
@@ -373,206 +377,247 @@ export function BatchMaskDialog({
     }
   }
 
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !busy && !editing) close()
-      }}
-    >
-      <DialogContent className="grid h-[min(86vh,850px)] w-[min(92vw,1000px)] max-w-none grid-rows-[auto_auto_minmax(0,1fr)_auto_auto]">
-        <DialogTitle>{t('ui.batchMaskTitle')}</DialogTitle>
-        <div className="flex flex-wrap items-center gap-2">
-          {window.nais.runtime !== 'browser' && (
-            <Button disabled={busy} onClick={() => void suggestAll()}>
-              {t('ui.batchMaskSuggest')}
-            </Button>
-          )}
-          {completed > 0 && (
-            <span className="text-[12px]">
-              {completed} / {rows.length}
-            </span>
-          )}
-          {busy && client.current && (
-            <Button
-              variant="ghost"
-              onClick={() => {
-                client.current?.close()
-                client.current = null
-              }}
-            >
-              {t('ui.cancel')}
-            </Button>
-          )}
-        </div>
-        <div className="grid min-h-0 grid-cols-[minmax(130px,1fr)_3fr] gap-3">
-          <div className="space-y-1 overflow-auto">
-            {rows.map((row, i) => (
-              <Button
-                key={row.target.id}
-                variant={i === index ? 'default' : 'ghost'}
-                size="sm"
-                className="w-full justify-start truncate"
-                onClick={() => setIndex(i)}
-              >
-                {row.target.name}
-                {row.state === 'ready'
-                  ? ' •'
-                  : row.state === 'approved'
-                    ? ' ✓'
-                    : row.state === 'failed'
-                      ? ' !'
-                      : ''}
-              </Button>
-            ))}
-          </div>
-          <div className="grid min-h-0 place-items-center overflow-hidden rounded bg-surface-2">
-            {image && (
-              <div className="relative max-w-full">
-                <img
-                  className="block max-h-[55vh] max-w-full"
-                  alt=""
-                  src={'data:image/png;base64,' + image}
-                />
-                {mask && (
-                  <div
-                    className="pointer-events-none absolute inset-0 bg-teal-400/60"
-                    style={{
-                      maskImage: 'url(data:image/png;base64,' + mask.maskBase64 + ')',
-                      maskSize: '100% 100%',
-                      maskMode: 'luminance'
-                    }}
-                  />
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="ghost" disabled={busy || !item?.draft} onClick={() => void approve()}>
-            {t('ui.regionAssistApply')}
-          </Button>
-          <Button variant="ghost" disabled={busy || !item} onClick={() => setEditing(true)}>
-            {t('ui.localMaskEdit')}
-          </Button>
-          <select
-            aria-label={t('ui.localMaskFormat')}
-            value={format}
-            onChange={(event) => setFormat(event.target.value as 'png' | 'webp' | 'mask')}
-            className="rounded border border-line bg-surface-2 p-1"
+  const batchControls = (
+    <div className="flex flex-wrap items-center gap-2">
+      {window.nais.runtime !== 'browser' && (
+        <Button disabled={busy || chosenRows.length === 0} onClick={() => void suggestAll()}>
+          {t('ui.batchMaskSuggest')}
+        </Button>
+      )}
+      {completed > 0 && (
+        <span className="text-[12px]">
+          {completed} / {chosenRows.length}
+        </span>
+      )}
+      {busy && client.current && (
+        <Button
+          variant="ghost"
+          onClick={() => {
+            client.current?.close()
+            client.current = null
+          }}
+        >
+          {t('ui.cancel')}
+        </Button>
+      )}
+    </div>
+  )
+  const imageList = (
+    <div className="min-h-0 flex-1 space-y-1 overflow-auto">
+      {visibleRows.map((row) => (
+        <div
+          key={row.target.id}
+          className={
+            row.target.id === item?.target.id
+              ? 'flex items-center rounded-md border border-accent/40 bg-accent/10'
+              : 'flex items-center rounded-md border border-transparent hover:bg-surface-2'
+          }
+        >
+          {
+            <input
+              type="checkbox"
+              className="ml-2 shrink-0 accent-[var(--color-accent)]"
+              aria-label={row.target.name}
+              checked={selected?.has(row.target.id) ?? true}
+              disabled={busy}
+              onChange={() => choose(row.target.id)}
+            />
+          }
+          <button
+            type="button"
+            aria-current={row.target.id === item?.target.id ? 'true' : undefined}
+            className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-[12px]"
+            onClick={() => void openImage(row.target.id)}
           >
-            <option value="webp">WebP</option>
-            <option value="png">PNG</option>
-            <option value="mask">{t('ui.batchMaskPngMasks')}</option>
-          </select>
-          <Button disabled={busy} onClick={() => void exportAll()}>
-            {t('ui.batchMaskExport')}
-          </Button>
+            {row.target.thumbnailUrl && (
+              <img
+                className="size-10 shrink-0 rounded object-cover"
+                src={row.target.thumbnailUrl}
+                alt=""
+              />
+            )}
+            <span className="truncate">{row.target.name}</span>
+            {row.state === 'ready'
+              ? ' •'
+              : row.state === 'approved'
+                ? ' ✓'
+                : row.state === 'failed'
+                  ? ' !'
+                  : ''}
+          </button>
         </div>
-        <div className="space-y-2 rounded border border-line p-2 text-[12px]">
-          {desktop && (
-            <div className="flex items-center gap-2">
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                onClick={() =>
-                  void chooseDirectory().catch(() => toast(t('ui.localMaskSaveFailed'), 'error'))
-                }
-              >
-                {t('ui.productionExportFolder')}
-              </Button>
-              <span title={directory ?? ''} className="truncate text-muted">
-                {directory}
-              </span>
-            </div>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-1">
-              {t('ui.productionExportOutfit')}
-              <input
-                value={outfit}
-                onChange={(event) => setOutfit(event.target.value)}
-                className="w-20 rounded border border-line bg-surface-2 px-2 py-1"
-              />
-            </label>
-            <select
-              aria-label={t('ui.productionExportNumbering')}
-              value={numberMode}
-              className="rounded border border-line bg-surface-2 p-1"
-              onChange={(event) => setNumberMode(event.target.value as 'sequence' | 'scene')}
-            >
-              <option value="sequence">{t('ui.productionExportSequence')}</option>
-              <option value="scene">{t('ui.productionExportSceneCode')}</option>
-            </select>
-            {numberMode === 'sequence' && (
-              <input
-                aria-label={t('ui.productionExportStart')}
-                type="number"
-                min={1}
-                max={999999}
-                value={startNumber}
-                onChange={(event) => setStartNumber(event.target.value)}
-                className="w-20 rounded border border-line bg-surface-2 px-2 py-1"
-              />
-            )}
-            {numberMode === 'scene' && (
-              <>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => ruleFile.current?.click()}
-                >
-                  {t('ui.productionExportRules', rules.size)}
-                </Button>
-                <input
-                  ref={ruleFile}
-                  type="file"
-                  accept=".txt,text/plain"
-                  hidden
-                  onChange={(event) => {
-                    const file = event.currentTarget.files?.[0]
-                    event.currentTarget.value = ''
-                    if (!file) return
-                    if (file.size > 1024 * 1024) {
-                      toast(t('ui.productionExportInvalidRules'), 'error')
-                      return
-                    }
-                    void file
-                      .text()
-                      .then((text) => setRules(parseProductionRules(text)))
-                      .catch(() => toast(t('ui.productionExportInvalidRules'), 'error'))
-                  }}
-                />
-              </>
-            )}
-            <label className="flex items-center gap-1">
-              <input
-                type="checkbox"
-                checked={includeUnmasked}
-                onChange={(event) => setIncludeUnmasked(event.target.checked)}
-              />
-              {t('ui.productionExportIncludeUnmasked')}
-            </label>
+      ))}
+    </div>
+  )
+
+  const exportControls = (
+    <div className="flex flex-wrap items-center gap-2">
+      {item?.draft && (
+        <Button variant="ghost" disabled={busy} onClick={() => void approve()}>
+          {t('ui.regionAssistApply')}
+        </Button>
+      )}
+      <select
+        aria-label={t('ui.localMaskFormat')}
+        value={format}
+        onChange={(event) => setFormat(event.target.value as 'png' | 'webp' | 'mask')}
+        className="rounded border border-line bg-surface-2 p-1"
+      >
+        <option value="webp">WebP</option>
+        <option value="png">PNG</option>
+        <option value="mask">{t('ui.batchMaskPngMasks')}</option>
+      </select>
+      <Button disabled={busy || !chosenRows.length} onClick={() => void exportAll()}>
+        {t('ui.batchMaskExport')}
+      </Button>
+    </div>
+  )
+  const numberingControls = (
+    <div className="space-y-2 rounded border border-line p-2 text-[12px]">
+      {desktop && (
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            onClick={() =>
+              void chooseDirectory().catch(() => toast(t('ui.localMaskSaveFailed'), 'error'))
+            }
+          >
+            {t('ui.productionExportFolder')}
+          </Button>
+          <span title={directory ?? ''} className="truncate text-muted">
+            {directory}
+          </span>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex items-center gap-1">
+          {t('ui.productionExportOutfit')}
+          <input
+            value={outfit}
+            onChange={(event) => setOutfit(event.target.value)}
+            className="w-20 rounded border border-line bg-surface-2 px-2 py-1"
+          />
+        </label>
+        <select
+          aria-label={t('ui.productionExportNumbering')}
+          value={numberMode}
+          className="rounded border border-line bg-surface-2 p-1"
+          onChange={(event) => setNumberMode(event.target.value as 'sequence' | 'scene')}
+        >
+          <option value="sequence">{t('ui.productionExportSequence')}</option>
+          <option value="scene">{t('ui.productionExportSceneCode')}</option>
+        </select>
+        {numberMode === 'sequence' && (
+          <input
+            aria-label={t('ui.productionExportStart')}
+            type="number"
+            min={1}
+            max={999999}
+            value={startNumber}
+            onChange={(event) => setStartNumber(event.target.value)}
+            className="w-20 rounded border border-line bg-surface-2 px-2 py-1"
+          />
+        )}
+        {numberMode === 'scene' && (
+          <>
             <Button
               size="sm"
-              disabled={
-                busy ||
-                format === 'mask' ||
-                !normalizeOutfitCode(outfit) ||
-                (numberMode === 'sequence' && !/^[1-9]\d{0,5}$/.test(startNumber))
-              }
-              onClick={() => void exportNumbered()}
+              variant="ghost"
+              disabled={busy}
+              onClick={() => ruleFile.current?.click()}
             >
-              {t('ui.productionExportNumbered')}
+              {t('ui.productionExportRules', rules.size)}
             </Button>
-          </div>
-        </div>
-        {editing && item && (
-          <LocalMaskEditor filePath={item.target.filePath} close={() => setEditing(false)} />
+            <input
+              ref={ruleFile}
+              type="file"
+              accept=".txt,text/plain"
+              hidden
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0]
+                event.currentTarget.value = ''
+                if (!file) return
+                if (file.size > 1024 * 1024) {
+                  toast(t('ui.productionExportInvalidRules'), 'error')
+                  return
+                }
+                void file
+                  .text()
+                  .then((text) => setRules(parseProductionRules(text)))
+                  .catch(() => toast(t('ui.productionExportInvalidRules'), 'error'))
+              }}
+            />
+          </>
         )}
-      </DialogContent>
-    </Dialog>
+        <label className="flex items-center gap-1">
+          <input
+            type="checkbox"
+            checked={includeUnmasked}
+            onChange={(event) => setIncludeUnmasked(event.target.checked)}
+          />
+          {t('ui.productionExportIncludeUnmasked')}
+        </label>
+        <Button
+          size="sm"
+          disabled={
+            busy ||
+            !chosenRows.length ||
+            format === 'mask' ||
+            !normalizeOutfitCode(outfit) ||
+            (numberMode === 'sequence' && !/^[1-9]\d{0,5}$/.test(startNumber))
+          }
+          onClick={() => void exportNumbered()}
+        >
+          {t('ui.productionExportNumbered')}
+        </Button>
+      </div>
+    </div>
+  )
+
+  return (
+    <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)_minmax(12rem,16rem)]">
+      <aside className="flex min-h-0 flex-col gap-2 border-r border-line bg-surface px-3 py-3">
+        {sourceControls}
+        <input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          aria-label={t('ui.maskSearchImages')}
+          placeholder={t('ui.maskSearchImages')}
+          className="w-full rounded border border-line bg-paper px-2 py-1 text-[12px]"
+        />
+        <div className="flex flex-wrap items-center gap-1 text-[11px]">
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => setSelected(null)}>
+            {t('ui.selectAll')}
+          </Button>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => setSelected(new Set())}>
+            {t('ui.clear')}
+          </Button>
+          <span className="text-muted">{t('ui.valueSelected', chosenRows.length)}</span>
+        </div>
+        {imageList}
+        {batchControls}
+      </aside>
+      <div className="flex min-h-0 min-w-0 p-3">
+        {item ? (
+          <LocalMaskEditor
+            key={item.target.filePath + ':' + editorRevision}
+            filePath={item.target.filePath}
+            onDirtyChange={(value) => {
+              dirty.current = value
+            }}
+            suggestedMaskBase64={item.draft?.maskBase64}
+          />
+        ) : (
+          <p className="m-auto text-sm text-muted">{t('ui.maskNoImages')}</p>
+        )}
+      </div>
+      <aside className="min-h-0 space-y-3 overflow-auto border-l border-line bg-surface px-3 py-3 text-[13px]">
+        <h2 className="font-medium">{t('ui.export')}</h2>
+        {exportControls}
+        {numberingControls}
+      </aside>
+    </div>
   )
 }
