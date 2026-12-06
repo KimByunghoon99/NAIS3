@@ -49,6 +49,8 @@ import {
   type BrowserState
 } from './browser-db'
 import { browserSearchFacets, filterBrowserImages, filterBrowserLibrary } from './browser-search'
+import { appendBrowserScenes } from './browser-scenes'
+import { parseSceneImport, serializeScenes } from '@shared/scene-transfer'
 
 const listeners = new Map<keyof IpcEventMap, Set<(payload: unknown) => void>>()
 const queue: QueueStatus = { items: [], running: false, delayMs: 600 }
@@ -1313,6 +1315,34 @@ const SCENE_DELETING_CHANNELS = new Set([
 ])
 
 async function scenesDispatch(channel: string, request: Record<string, unknown>): Promise<unknown> {
+  if (channel === 'scenes:importJson') {
+    const file = (await pickFiles('.json,application/json'))[0]
+    if (!file) return { count: 0, canceled: true }
+    const scenes = parseSceneImport(await file.text())
+    if (!scenes) return { count: 0, unrecognized: true }
+    return mutateBrowserState((state) => {
+      const preset = state.scenePresets.find((item) => item.id === request.presetId)
+      const lang = state.settings.ui_language
+      if (!preset)
+        throw new Error(translate(isLang(lang) ? lang : 'en', 'ui.sceneImportRequiresPreset', []))
+      appendBrowserScenes(state, preset.id, scenes, {
+        name: translate(isLang(lang) ? lang : 'en', 'ui.scene', []),
+        width: 832,
+        height: 1216
+      })
+      return { count: scenes.length }
+    })
+  }
+  if (channel === 'scenes:exportJson') {
+    const state = await readBrowserState()
+    const scenes = state.scenes.filter((scene) => scene.presetId === request.presetId)
+    download(
+      btoa(unescape(encodeURIComponent(serializeScenes(scenes)))),
+      'nais3-scenes.json',
+      'application/json'
+    )
+    return { saved: true }
+  }
   if (!SCENE_DELETING_CHANNELS.has(channel)) return mutateScenes(channel, request)
   const sceneIds = async (): Promise<number[]> =>
     (await readBrowserState()).scenes.map((scene) => scene.id)
@@ -1376,23 +1406,12 @@ async function mutateScenes(channel: string, request: Record<string, unknown>): 
     }
     if (channel === 'scenes:create') {
       const preset = state.scenePresets.find((item) => item.id === request.presetId)
-      const id = nextBrowserId(state)
-      state.scenes.push({
-        id,
-        presetId: Number(request.presetId),
+      const [scene] = appendBrowserScenes(state, Number(request.presetId), [{ prompt: '' }], {
         name: String(request.name),
-        prompt: '',
-        negativePrompt: '',
         width: preset?.defaultWidth ?? 832,
-        height: preset?.defaultHeight ?? 1216,
-        reserveCount: 0,
-        reserves: {},
-        thumbnail: '',
-        thumbnailPath: '',
-        imageCount: 0,
-        hasFavorite: false
+        height: preset?.defaultHeight ?? 1216
       })
-      return { id }
+      return { id: scene.id }
     }
     if (channel === 'scenes:update') {
       const scene = state.scenes.find((item) => item.id === request.id)
@@ -1488,12 +1507,7 @@ async function mutateScenes(channel: string, request: Record<string, unknown>): 
       )
       return { deleted: before - state.images.length }
     }
-    if (
-      channel.endsWith('exportJson') ||
-      channel.endsWith('exportZip') ||
-      channel.endsWith('bulkExportZip') ||
-      channel === 'scenes:importJson'
-    ) {
+    if (channel.endsWith('exportZip') || channel.endsWith('bulkExportZip')) {
       throw new Error(`${channel} is not available in the browser runtime yet`)
     }
     if (channel === 'scenes:openFolder') return { ok: false }

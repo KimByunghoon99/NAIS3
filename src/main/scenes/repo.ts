@@ -17,7 +17,7 @@ import { getDb } from '../db'
 import { dropMemoryImage, isMemoryPath, libraryRoot, storedThumbnailUrl } from '../images/storage'
 import { t } from '../i18n'
 import { sceneEvents } from './events'
-import { parseSceneImport } from './import-formats'
+import { parseSceneImport, serializeScenes } from '../../shared/scene-transfer'
 
 interface Row {
   id: number
@@ -604,7 +604,7 @@ export async function exportScenesJson(presetId: number): Promise<boolean> {
     width: s.width,
     height: s.height
   }))
-  writeFileSync(result.filePath, JSON.stringify({ version: 1, scenes: data }, null, 2), 'utf-8')
+  writeFileSync(result.filePath, serializeScenes(data), 'utf-8')
   return true
 }
 

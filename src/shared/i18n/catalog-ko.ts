@@ -141,6 +141,7 @@ export const KO = {
   'ui.deletesTheValueCastItsRemainingQueuedImagesWillBeExcludedFromRuns':
     '"{0}" 출연을 삭제합니다. 남은 예약은 실행에서 제외됩니다.',
   'ui.manageCasts': '출연 관리…',
+  'ui.sceneImportRequiresPreset': '씬 프리셋을 먼저 만들어 주세요.',
   'ui.importedValueScenes': '씬 {0}개 가져옴',
   'ui.unrecognizedSceneJson':
     '씬으로 읽을 수 없는 파일입니다. NAIS3·NAIS2 씬 내보내기, scene_preset_export.json, 상호작용 공유용, SDImageGenEasy 프리셋을 지원합니다.',

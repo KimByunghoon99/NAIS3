@@ -1,9 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { parseSceneImport } from '../src/main/scenes/import-formats'
+import { parseSceneImport, serializeScenes } from '../src/shared/scene-transfer'
 
 const json = (v: unknown): string => JSON.stringify(v)
 
 describe('씬 JSON 가져오기 형식', () => {
+  it('preserves numbered scene names and excludes runtime metadata when exporting', () => {
+    const scene = {
+      name: '012_풍경',
+      prompt: '1.2::mountains::',
+      negativePrompt: 'lowres',
+      width: 1216,
+      height: 832
+    }
+    const saved = { ...scene, reserveCount: 5, id: 72 }
+    const exported = serializeScenes([saved])
+    expect(JSON.parse(exported)).toEqual({ version: 1, scenes: [scene] })
+    expect(parseSceneImport(exported)).toEqual([scene])
+  })
   it('NAIS3 내보내기를 그대로 읽는다', () => {
     expect(
       parseSceneImport(

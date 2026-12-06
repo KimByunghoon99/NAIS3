@@ -91,3 +91,22 @@ function slotCombinations(slots: unknown[]): string[] {
   }
   return results
 }
+
+type ExportedScene = Required<ImportedScene>
+
+export function serializeScenes(scenes: readonly ExportedScene[]): string {
+  return JSON.stringify(
+    {
+      version: 1,
+      scenes: scenes.map(({ name, prompt, negativePrompt, width, height }) => ({
+        name,
+        prompt,
+        negativePrompt,
+        width,
+        height
+      }))
+    },
+    null,
+    2
+  )
+}

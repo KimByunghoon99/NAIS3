@@ -143,6 +143,7 @@ export const EN = {
   'ui.deletesTheValueCastItsRemainingQueuedImagesWillBeExcludedFromRuns':
     'Deletes the "{0}" cast. Its remaining queued images will be excluded from runs.',
   'ui.manageCasts': 'Manage Casts…',
+  'ui.sceneImportRequiresPreset': 'Create a scene preset first.',
   'ui.importedValueScenes': 'Imported {0} {0|scene|scenes}',
   'ui.unrecognizedSceneJson':
     "Couldn't read this file as scenes. Supported: NAIS3/NAIS2 scene exports, scene_preset_export.json, interaction-share and SDImageGenEasy presets.",
