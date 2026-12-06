@@ -3,7 +3,14 @@ import { applySceneRequest } from '@shared/scene-request'
 import { isSceneIncomplete, type SceneProgressFilter } from '@shared/scene-progress'
 import { toast } from './toast-store'
 import { recordNav } from '../lib/nav-history'
-import type { GenerationRequest, Scene, SceneCast, SceneImage, ScenePreset } from '@shared/types'
+import type {
+  GenerationRequest,
+  ImageReviewStatus,
+  Scene,
+  SceneCast,
+  SceneImage,
+  ScenePreset
+} from '@shared/types'
 import { enabledCharacters, useCharactersStore } from './characters-store'
 import { randomSeed, useGenerationStore } from './generation-store'
 
@@ -93,6 +100,7 @@ interface ScenesState {
   setSceneThumb: (sceneId: number, filePath: string) => void
   loadImages: (sceneId: number, reset: boolean) => Promise<void>
   toggleFavorite: (imageId: number) => Promise<void>
+  setImageReview: (imageId: number, status: ImageReviewStatus) => Promise<void>
   deleteImage: (imageId: number) => Promise<void>
   /** 즐겨찾기만 보기 토글 (N4) */
   setFavoritesOnly: (v: boolean) => void
@@ -440,9 +448,26 @@ export const useScenesStore = create<ScenesState>((set, get) => ({
     const img = get().images.find((i) => i.id === imageId)
     if (!img) return
     const favorite = !img.favorite
-    set({ images: get().images.map((i) => (i.id === imageId ? { ...i, favorite } : i)) })
+    set({
+      images: get().images.map((i) =>
+        i.id === imageId ? { ...i, favorite, reviewStatus: favorite ? null : i.reviewStatus } : i
+      )
+    })
     await window.nais.invoke('images:setFavorite', { id: imageId, favorite })
     // 카드 썸네일이 즐겨찾기 우선이라 목록도 갱신
+    await get().load()
+  },
+  setImageReview: async (id, status) => {
+    await window.nais.invoke('images:setReview', { id, status })
+    const favorite = status === 'picked'
+    const reviewStatus = status === 'candidate' || status === 'rejected' ? status : null
+    set((state) => ({
+      images: state.images.map((item) =>
+        item.id === id ? { ...item, favorite, reviewStatus } : item
+      )
+    }))
+    const { selectedId, favoritesOnly } = get()
+    if (selectedId !== null && favoritesOnly) await get().loadImages(selectedId, true)
     await get().load()
   },
   deleteImage: async (imageId) => {

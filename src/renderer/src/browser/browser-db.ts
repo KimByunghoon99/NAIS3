@@ -29,6 +29,7 @@ export interface BrowserImage extends Omit<HistoryItem, 'thumbnailUrl'> {
   payloadJson: string | null
   sceneId: number | null
   favorite: boolean
+  reviewStatus?: 'candidate' | 'rejected' | null
 }
 
 export interface BrowserLibraryImage extends Omit<LibraryImage, 'thumbnailUrl'> {

@@ -131,6 +131,7 @@ import {
   sceneImages,
   deleteNonFavorites,
   setImageFavorite,
+  setImageReview,
   deleteImage,
   clearAllImages,
   exportScenesJson,
@@ -644,6 +645,9 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
   handle('scenes:deleteNonFavorites', ({ sceneId }) => ({
     deleted: deleteNonFavorites(sceneId)
   }))
+  handle('images:setReview', ({ id, status }) => {
+    setImageReview(id, status)
+  })
   handle('images:setFavorite', ({ id, favorite }) => {
     setImageFavorite(id, favorite)
   })

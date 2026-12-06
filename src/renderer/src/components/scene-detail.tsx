@@ -11,13 +11,19 @@ import { askConfirm } from '../stores/dialog-store'
 import { toast } from '../stores/toast-store'
 import { cn } from '../lib/utils'
 import { ImageContextMenu } from './image-context-menu'
-import { Lightbox } from './lightbox'
+import { Lightbox, REVIEW_STATUS_LABELS } from './lightbox'
+import type { ReviewShortcutAction } from '../stores/shortcuts-store'
+import { regenerateFromImage } from '../stores/regenerate'
+import type { ImageReviewStatus, SceneImage } from '@shared/types'
 import { PromptEditor } from './prompt-editor'
 import { ReserveCount } from './reserve-count'
 import { SceneAssetSettings } from './scene-asset-settings'
 import { Button } from './ui/button'
 import { useT } from '../lib/i18n'
 import { Download } from 'lucide-react'
+
+const reviewStatusOf = (image: SceneImage): ImageReviewStatus =>
+  image.favorite ? 'picked' : (image.reviewStatus ?? 'unreviewed')
 
 export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
   const t = useT()
@@ -55,6 +61,61 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
   const sentinelRef = useRef<HTMLDivElement>(null)
   const [cols, setCols] = useState(3)
   const [lightboxIdx, setLightboxIdx] = useState(-1)
+  const reviewHistory = useRef<{ id: number; status: ImageReviewStatus }[]>([])
+  const reviewing = useRef(false)
+  useEffect(() => {
+    reviewHistory.current = []
+  }, [scene.id])
+  const review = async (action: ReviewShortcutAction): Promise<void> => {
+    if (reviewing.current) return
+    const cursor = useScenesStore.getState().images[lightboxIdx]
+    if (!cursor && action !== 'reviewUndo') return
+    reviewing.current = true
+    try {
+      const { setImageReview } = useScenesStore.getState()
+      if (action === 'reviewUndo') {
+        const last = reviewHistory.current.at(-1)
+        if (last) {
+          await setImageReview(last.id, last.status)
+          reviewHistory.current.pop()
+        }
+      } else if (action === 'reviewLockSeed') {
+        if (cursor.seed === null) return
+        const generation = useGenerationStore.getState()
+        generation.patchRequest({ seed: cursor.seed })
+        generation.setSeedLocked(true)
+      } else if (action === 'reviewRegenerate') {
+        const generation = useGenerationStore.getState()
+        await regenerateFromImage(cursor.filePath, undefined, {
+          sceneId: scene.id,
+          seed: generation.seedLocked ? generation.request.seed : undefined
+        })
+        setLightboxIdx(-1)
+      } else if (
+        action === 'reviewPick' ||
+        action === 'reviewCandidate' ||
+        action === 'reviewReject'
+      ) {
+        const status =
+          action === 'reviewPick'
+            ? 'picked'
+            : action === 'reviewCandidate'
+              ? 'candidate'
+              : 'rejected'
+        const previous = reviewStatusOf(cursor)
+        if (status !== previous) {
+          await setImageReview(cursor.id, status)
+          reviewHistory.current.push({ id: cursor.id, status: previous })
+        }
+      }
+      const remaining = useScenesStore.getState().images.length
+      setLightboxIdx((current) => Math.min(current, remaining - 1))
+    } catch {
+      toast(t('ui.reviewSaveFailed'), 'error')
+    } finally {
+      reviewing.current = false
+    }
+  }
   const [exportingAssets, setExportingAssets] = useState(false)
   const exportAssets = async (): Promise<void> => {
     setExportingAssets(true)
@@ -387,6 +448,11 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
                     onClick={() => setLightboxIdx(newTop ? i + 1 : i)}
                     alt=""
                   />
+                  {!img.favorite && img.reviewStatus && (
+                    <span className="absolute bottom-1 left-1 rounded bg-black/65 px-1.5 py-0.5 text-[11px] text-white">
+                      {t(REVIEW_STATUS_LABELS[img.reviewStatus])}
+                    </span>
+                  )}
                   <button
                     className={cn(
                       'absolute left-1 top-1 grid size-6 place-items-center rounded-full backdrop-blur transition',
@@ -417,12 +483,16 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
         )}
       </div>
 
-      {lightboxIdx >= 0 && (
+      {lightboxIdx >= 0 && images[lightboxIdx] && (
         <Lightbox
           filePaths={images.map((i) => i.filePath)}
           index={lightboxIdx}
           onIndex={setLightboxIdx}
           onClose={() => setLightboxIdx(-1)}
+          review={{
+            status: reviewStatusOf(images[lightboxIdx]),
+            perform: (action) => void review(action)
+          }}
         />
       )}
     </div>

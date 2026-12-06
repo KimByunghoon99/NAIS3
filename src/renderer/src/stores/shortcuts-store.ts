@@ -9,7 +9,20 @@ import { useCharRefsStore, useVibesStore } from './refs-store'
 import { useScenesStore } from './scenes-store'
 import { toast } from './toast-store'
 
+export const REVIEW_ACTIONS = [
+  'reviewPick',
+  'reviewCandidate',
+  'reviewReject',
+  'reviewRegenerate',
+  'reviewLockSeed',
+  'reviewPrevious',
+  'reviewNext',
+  'reviewUndo'
+] as const
+export type ReviewShortcutAction = (typeof REVIEW_ACTIONS)[number]
+
 export type ShortcutAction =
+  | ReviewShortcutAction
   | 'generate'
   | 'toggleLeft'
   | 'toggleRight'
@@ -37,7 +50,15 @@ export const SHORTCUT_LABELS: Record<ShortcutAction, MessageId> = {
   openVibe: 'ui.openVibes',
   openCharRef: 'ui.openReferences',
   openParams: 'ui.openGenerationParameters',
-  resetFragmentCounters: 'ui.resetSequentialFragmentCounters'
+  resetFragmentCounters: 'ui.resetSequentialFragmentCounters',
+  reviewPick: 'ui.reviewPick',
+  reviewCandidate: 'ui.reviewCandidate',
+  reviewReject: 'ui.reviewReject',
+  reviewRegenerate: 'ui.reviewRegenerate',
+  reviewLockSeed: 'ui.reviewLockSeed',
+  reviewPrevious: 'ui.reviewPrevious',
+  reviewNext: 'ui.reviewNext',
+  reviewUndo: 'ui.reviewUndo'
 }
 
 const DEFAULTS: Record<ShortcutAction, string> = {
@@ -53,7 +74,15 @@ const DEFAULTS: Record<ShortcutAction, string> = {
   openVibe: 'Mod+I',
   openCharRef: 'Mod+Shift+I',
   openParams: 'Mod+P',
-  resetFragmentCounters: 'Mod+Shift+R'
+  resetFragmentCounters: 'Mod+Shift+R',
+  reviewPick: 'A',
+  reviewCandidate: 'S',
+  reviewReject: 'D',
+  reviewRegenerate: 'R',
+  reviewLockSeed: 'F',
+  reviewPrevious: 'ArrowLeft',
+  reviewNext: 'ArrowRight',
+  reviewUndo: 'Mod+Z'
 }
 
 const isMac = typeof navigator !== 'undefined' && navigator.platform.toLowerCase().includes('mac')
@@ -88,6 +117,17 @@ interface ShortcutsState {
   setBinding: (a: ShortcutAction, combo: string) => void
   resetDefaults: () => void
   hydrate: () => Promise<void>
+}
+
+export function reviewShortcutFromEvent(event: KeyboardEvent): ReviewShortcutAction | undefined {
+  if (event.defaultPrevented || event.repeat || event.isComposing) return undefined
+  const target = event.target as HTMLElement | null
+  if (target?.isContentEditable || target?.matches?.('input, textarea, select, [role="textbox"]'))
+    return undefined
+  const { bindings, recording } = useShortcutsStore.getState()
+  if (recording) return undefined
+  const combo = comboFromEvent(event)
+  return REVIEW_ACTIONS.find((action) => bindings[action] === combo)
 }
 
 function runAction(action: ShortcutAction): void {
@@ -203,13 +243,13 @@ export function bindShortcuts(): () => void {
   const handler = (e: KeyboardEvent): void => {
     const st = useShortcutsStore.getState()
     // 단축키 녹화 중이면 여기서 처리하지 않음 (설정 UI가 직접 캡처)
-    if (st.recording) return
+    if (st.recording || e.defaultPrevented) return
     // 온보딩 화면 뒤에서 생성·탭 전환이 일어나지 않게
     if (useLayoutStore.getState().onboardingOpen) return
     const combo = comboFromEvent(e)
     if (!combo) return
     const entry = (Object.entries(st.bindings) as [ShortcutAction, string][]).find(
-      ([, c]) => c === combo
+      ([action, c]) => c === combo && !(REVIEW_ACTIONS as readonly string[]).includes(action)
     )
     if (!entry) return
     // 텍스트 입력 중엔 Enter 단독 등은 방해하지 않되, Mod 조합 단축키는 허용

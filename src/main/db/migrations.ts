@@ -373,5 +373,10 @@ export const migrations: ((db: Database.Database) => void)[] = [
       ALTER TABLE gen_scenes ADD COLUMN asset_code TEXT;
       ALTER TABLE gen_scenes ADD COLUMN asset_target INTEGER NOT NULL DEFAULT 1;
     `)
+  },
+
+  // v23: Review rejection and shortlisting never remove image files.
+  (db) => {
+    db.exec('ALTER TABLE images ADD COLUMN review_status TEXT')
   }
 ]

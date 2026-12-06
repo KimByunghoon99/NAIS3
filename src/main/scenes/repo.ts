@@ -12,6 +12,7 @@ import { planSceneReservations } from '../../shared/scene-request'
 import type { GenerationQueue } from '../queue/generation-queue'
 import type {
   IpcInvokeMap,
+  ImageReviewStatus,
   QueueItem,
   Scene,
   SceneImage,
@@ -514,7 +515,7 @@ export function sceneImages(
   ).c
   const rows = db
     .prepare(
-      `SELECT id, file_path, seed, favorite FROM images
+      `SELECT id, file_path, seed, favorite, review_status FROM images
        WHERE scene_id = ?${fav} ORDER BY id DESC LIMIT ? OFFSET ?`
     )
     .all(sceneId, limit, offset) as {
@@ -522,6 +523,7 @@ export function sceneImages(
     file_path: string
     seed: number | null
     favorite: number
+    review_status: string | null
   }[]
   return {
     total,
@@ -529,7 +531,10 @@ export function sceneImages(
       id: r.id,
       filePath: r.file_path,
       seed: r.seed,
-      favorite: r.favorite === 1
+      favorite: r.favorite === 1,
+      ...(r.review_status === 'candidate' || r.review_status === 'rejected'
+        ? { reviewStatus: r.review_status }
+        : {})
     }))
   }
 }
@@ -553,8 +558,19 @@ export function deleteNonFavorites(sceneId: number): number {
 
 export function setImageFavorite(id: number, favorite: boolean): void {
   getDb()
-    .prepare('UPDATE images SET favorite = ? WHERE id = ?')
-    .run(favorite ? 1 : 0, id)
+    .prepare(
+      'UPDATE images SET favorite = ?, review_status = CASE WHEN ? THEN NULL ELSE review_status END WHERE id = ?'
+    )
+    .run(favorite ? 1 : 0, favorite ? 1 : 0, id)
+}
+
+export function setImageReview(id: number, status: ImageReviewStatus): void {
+  if (!['unreviewed', 'picked', 'candidate', 'rejected'].includes(status))
+    throw new Error('Invalid image review status')
+  const review = status === 'candidate' || status === 'rejected' ? status : null
+  getDb()
+    .prepare('UPDATE images SET favorite = ?, review_status = ? WHERE id = ?')
+    .run(status === 'picked' ? 1 : 0, review, id)
 }
 
 /** 히스토리 전체 비우기 — 모든 이미지 레코드+원본 파일 삭제 (씬 이미지 포함) */

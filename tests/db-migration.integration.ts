@@ -149,7 +149,9 @@ describe('existing workspace migration', () => {
             ? { ...row, prompt_slots_json: null }
             : table === 'gen_scenes'
               ? { ...row, asset_code: null, asset_target: 1 }
-              : row
+              : table === 'images'
+                ? { ...row, review_status: null }
+                : row
         )
     }
     expect(after.fragments).toHaveLength(8)

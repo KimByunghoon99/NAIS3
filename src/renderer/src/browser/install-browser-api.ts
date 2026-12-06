@@ -962,10 +962,30 @@ async function dispatch(channel: string, rawRequest: unknown): Promise<unknown> 
     })
     return { count }
   }
+  if (channel === 'images:setReview') {
+    const status = request.status
+    if (
+      status !== 'unreviewed' &&
+      status !== 'picked' &&
+      status !== 'candidate' &&
+      status !== 'rejected'
+    )
+      throw new Error('Invalid image review status')
+    await mutateBrowserState((state) => {
+      const item = state.images.find((candidate) => candidate.id === request.id)
+      if (!item) return
+      item.favorite = status === 'picked'
+      item.reviewStatus = status === 'candidate' || status === 'rejected' ? status : null
+    })
+    return undefined
+  }
   if (channel === 'images:setFavorite') {
     await mutateBrowserState((state) => {
       const item = state.images.find((candidate) => candidate.id === request.id)
-      if (item) item.favorite = Boolean(request.favorite)
+      if (item) {
+        item.favorite = Boolean(request.favorite)
+        if (item.favorite) item.reviewStatus = null
+      }
     })
     return undefined
   }

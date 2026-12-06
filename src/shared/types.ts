@@ -454,11 +454,14 @@ export interface Scene {
 }
 
 /** 씬 상세의 생성 이미지 (페이지네이션 단위) */
+export type ImageReviewStatus = 'unreviewed' | 'picked' | 'candidate' | 'rejected'
+
 export interface SceneImage {
   id: number
   filePath: string
   seed: number | null
   favorite: boolean
+  reviewStatus?: 'candidate' | 'rejected' | null
 }
 
 /** 라이브러리 — 사용자가 직접 모아두는 큐레이션 이미지 (원본은 앱 내부 복사본) */
@@ -887,6 +890,7 @@ export interface IpcInvokeMap {
   }
   /** 씬의 즐겨찾기 제외 전체 삭제 (파일 포함) */
   'scenes:deleteNonFavorites': { req: { sceneId: number }; res: { deleted: number } }
+  'images:setReview': { req: { id: number; status: ImageReviewStatus }; res: void }
   'images:setFavorite': { req: { id: number; favorite: boolean }; res: void }
   /** 이미지 삭제 — deleteFile=true면 파일까지(씬 상세), 아니면 기록만(히스토리, 파일 보존) */
   'images:delete': { req: { id: number; deleteFile?: boolean }; res: void }

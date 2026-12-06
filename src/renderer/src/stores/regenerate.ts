@@ -83,6 +83,7 @@ export function regenerateRequestFromMetadata(
   // 에디터 쪽 일시 상태(i2i 소스·3분할·씬)는 원본 이미지와 무관하다
   delete request.source
   delete request.sceneId
+  delete request.promptCleanup
   // 레퍼런스는 빈 목록으로 고정 — id가 없으면 메인이 지금 켜 둔 바이브·캐릭레퍼를 붙인다.
   // 원본에 쓰인 레퍼런스는 메타데이터로 복원할 수 없으니 레퍼런스 없이 재생성한다
   request.vibeIds = []
@@ -112,7 +113,8 @@ export function readImageMetadata(filePath: string): Promise<ImageMetadataResult
 /** 이미지 메타데이터로 바로 재생성. metadata는 메뉴가 열릴 때 미리 읽어둔 결과 */
 export async function regenerateFromImage(
   filePath: string,
-  metadata: Promise<ImageMetadataResult> = readImageMetadata(filePath)
+  metadata: Promise<ImageMetadataResult> = readImageMetadata(filePath),
+  options?: { sceneId?: number; seed?: number }
 ): Promise<void> {
   if (isGenerationActive(useGenerationStore.getState().queue)) {
     toast(t('ui.cannotRegenerateWhileGenerating'), 'error')
@@ -134,7 +136,12 @@ export async function regenerateFromImage(
     toast(t('ui.cannotRegenerateWhileGenerating'), 'error')
     return
   }
-  const request = regenerateRequestFromMetadata(res.meta, gen.request, randomSeed())
+  const request = regenerateRequestFromMetadata(
+    res.meta,
+    gen.request,
+    options?.seed ?? randomSeed()
+  )
+  if (options?.sceneId !== undefined) request.sceneId = options.sceneId
   // 생성 버튼과 같이 스트리밍 미리보기를 보이게 하고, 막히거나 실패하면 보던 이미지를 되돌린다
   const viewing = gen.viewingFilePath
   const restoreViewing = (): void => {
