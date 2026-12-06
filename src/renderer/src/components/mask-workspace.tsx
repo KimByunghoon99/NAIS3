@@ -1,3 +1,4 @@
+import { smoothBinaryMask } from '@shared/mask-copy'
 import type { MessageId } from '@shared/i18n'
 import {
   Check,
@@ -9,6 +10,7 @@ import {
   Palette,
   Redo2,
   Scan,
+  Spline,
   Square,
   Trash2,
   Undo2,
@@ -45,6 +47,8 @@ type MaskAction =
   | { type: 'rectangle'; start: Point; end: Point }
   | { type: 'fill' }
   | { type: 'clear' }
+  | { type: 'smooth' }
+  | { type: 'snapshot'; image: ImageData }
 
 const MASK_COLORS = [
   '#6862d5',
@@ -65,6 +69,7 @@ export function MaskWorkspace({
   width,
   height,
   initialMaskBase64,
+  assistedMaskBase64,
   onConfirm,
   onCancel,
   onAssist,
@@ -74,6 +79,7 @@ export function MaskWorkspace({
   width: number
   height: number
   initialMaskBase64?: string
+  assistedMaskBase64?: string
   onConfirm: (maskBase64: string) => void
   onCancel: () => void
   onAssist?: (maskBase64: string) => void
@@ -183,34 +189,47 @@ export function MaskWorkspace({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setHistoryVersion((version) => version + 1)
 
-    if (!initialMaskBase64) return
+    if (!initialMaskBase64 && !assistedMaskBase64) return
     let cancelled = false
-    const image = new Image()
-    image.onload = () => {
-      if (cancelled) return
-      const offscreen = document.createElement('canvas')
-      offscreen.width = width
-      offscreen.height = height
-      const offscreenContext = offscreen.getContext('2d', { willReadFrequently: true })!
-      offscreenContext.drawImage(image, 0, 0, width, height)
-      const source = offscreenContext.getImageData(0, 0, width, height)
-      const restored = offscreenContext.createImageData(width, height)
-      for (let i = 0; i < source.data.length; i += 4) {
-        if (source.data[i] <= 127) continue
-        restored.data[i] = 255
-        restored.data[i + 1] = 255
-        restored.data[i + 2] = 255
-        restored.data[i + 3] = 255
+    let base: ImageData | null = null
+    let assisted: ImageData | null = null
+    let pending = Number(!!initialMaskBase64) + Number(!!assistedMaskBase64)
+    const ready = (): void => {
+      if (--pending !== 0 || cancelled) return
+      initialMask.current = base
+      if (assisted) {
+        actions.current.unshift({ type: 'snapshot', image: assisted })
+        historyIndex.current++
       }
-      initialMask.current = restored
-      // 디코딩 전에 그린 획이 지워지지 않게 초기 마스크 위에 기록을 다시 쌓는다
       replayHistory()
     }
-    image.src = `data:image/png;base64,${initialMaskBase64}`
+    const load = (base64: string, accept: (value: ImageData) => void): void => {
+      const image = new Image()
+      image.onload = () => {
+        if (cancelled) return
+        const offscreen = document.createElement('canvas')
+        offscreen.width = width
+        offscreen.height = height
+        const context = offscreen.getContext('2d', { willReadFrequently: true })!
+        context.drawImage(image, 0, 0, width, height)
+        const source = context.getImageData(0, 0, width, height)
+        const restored = context.createImageData(width, height)
+        for (let i = 0; i < source.data.length; i += 4) {
+          if (source.data[i] <= 127 || source.data[i + 3] <= 127) continue
+          restored.data[i] = restored.data[i + 1] = restored.data[i + 2] = restored.data[i + 3] = 255
+        }
+        accept(restored)
+        ready()
+      }
+      image.onerror = ready
+      image.src = `data:image/png;base64,${base64}`
+    }
+    if (initialMaskBase64) load(initialMaskBase64, (data) => { base = data })
+    if (assistedMaskBase64) load(assistedMaskBase64, (data) => { assisted = data })
     return () => {
       cancelled = true
     }
-  }, [height, imageBase64, initialMaskBase64, replayHistory, width])
+  }, [assistedMaskBase64, height, imageBase64, initialMaskBase64, replayHistory, width])
 
   useEffect(() => renderDisplay(), [historyVersion, renderDisplay])
 
@@ -246,9 +265,9 @@ export function MaskWorkspace({
       if (event.defaultPrevented) return
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)
         return
-      if ((event.metaKey || event.ctrlKey) && event.code === 'KeyZ') {
+      if ((event.metaKey || event.ctrlKey) && (event.code === 'KeyZ' || event.code === 'KeyY')) {
         event.preventDefault()
-        if (event.shiftKey) redo()
+        if (event.shiftKey || event.code === 'KeyY') redo()
         else undo()
       } else if (event.code === 'KeyB') setTool('brush')
       else if (event.code === 'KeyE') setTool('erase')
@@ -588,6 +607,13 @@ export function MaskWorkspace({
         >
           <Trash2 size={17} />
         </ToolButton>
+        {onAssist && <ToolButton
+          active={false}
+          title={t('ui.localMaskSmooth')}
+          onClick={() => pushAction({ type: 'smooth' })}
+        >
+          <Spline size={15} />
+        </ToolButton>}
         <ToolButton active={false} title={t('ui.inpaintFitToView')} onClick={resetView}>
           <Maximize2 size={16} />
         </ToolButton>
@@ -762,7 +788,12 @@ function applyAction(
   width: number,
   height: number
 ): void {
-  if (action.type === 'clear') context.clearRect(0, 0, width, height)
+  if (action.type === 'snapshot') context.putImageData(action.image, 0, 0)
+  else if (action.type === 'smooth') {
+    const image = context.getImageData(0, 0, width, height)
+    smoothBinaryMask(image.data, width, height)
+    context.putImageData(image, 0, 0)
+  } else if (action.type === 'clear') context.clearRect(0, 0, width, height)
   else if (action.type === 'fill') {
     context.save()
     context.globalCompositeOperation = 'source-over'

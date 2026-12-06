@@ -744,6 +744,12 @@ export interface IpcInvokeMap {
   /** 파일 탐색기에서 해당 파일 위치 열기 (파일 선택 상태로) */
   'images:showInFolder': { req: { filePath: string }; res: void }
   /** 다른 이름으로 저장 — 파일 저장 다이얼로그로 복사 */
+  'images:productionFolder': { req: { choose?: boolean }; res: { directory: string | null } }
+  'images:saveProductionFile': {
+    req: { directory: string; outfit: string; name: string; data: Uint8Array }
+    res: { saved: boolean }
+  }
+  'images:saveMaskArchive': { req: { data: Uint8Array }; res: { saved: boolean } }
   'images:saveAs': { req: { filePath: string }; res: { saved: boolean } }
   /** 편집기(모자이크 등)의 결과 base64 PNG를 곧바로 원하는 위치에 저장 — 적용/저장 단계 없이 바로 내려받기 */
   'images:saveBase64As': { req: { base64: string; defaultName?: string }; res: { saved: boolean } }
@@ -906,6 +912,7 @@ export interface IpcInvokeMap {
   'scenes:bulkSetResolution': { req: { ids: number[]; width: number; height: number }; res: void }
   /** 선택 씬들의 해당 출연 예약을 delta만큼 증감 (최소 0). castId '' = 사이드바 */
   'scenes:bulkAdjustReserve': { req: { ids: number[]; castId: string; delta: number }; res: void }
+  'scenes:pickCovers': { req: { covers: { sceneId: number; filePath: string }[] }; res: { picked: number } }
   'scenes:bulkClearFavorites': { req: { ids: number[] }; res: void }
   'scenes:bulkClearImages': { req: { ids: number[] }; res: { deleted: number } }
   'scenes:bulkExportZip': { req: { ids: number[] }; res: { count: number } }

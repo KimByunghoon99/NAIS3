@@ -8,7 +8,7 @@ import { getDb } from '../db'
 import { showOpenDialog } from '../dialogs'
 import { t } from '../i18n'
 import { getMemoryImage, isMemoryPath } from '../images/storage'
-import sharp from '../sharp'
+import { cleanWebp } from './production-export'
 
 type ExportResult = IpcInvokeMap['scenes:exportAssets']['res']
 
@@ -99,7 +99,7 @@ export async function exportSceneAssets(sceneId: number): Promise<ExportResult> 
         skipped++
         continue
       }
-      const webp = await sharp(buffer).webp({ quality: 90 }).toBuffer()
+      const webp = await cleanWebp(buffer)
       if (writeSceneAsset(target, webp, existed && replace)) saved++
       else skipped++
     } catch {

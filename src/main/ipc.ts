@@ -130,6 +130,7 @@ import {
   bulkSetResolution,
   bulkAdjustReserve,
   bulkClearFavorites,
+  pickSceneCovers,
   bulkClearImages,
   bulkExportZip,
   sceneImages,
@@ -142,6 +143,7 @@ import {
   importScenesJson,
   exportZip
 } from './scenes/repo'
+import { PRODUCTION_EXPORT_FOLDER, saveProductionFile } from './scenes/production-export'
 import { exportSceneAssets } from './scenes/asset-export'
 import { getR2SessionStatus, uploadR2SceneAssets } from './r2/scene-upload'
 import {
@@ -664,6 +666,7 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
   handle('scenes:bulkAdjustReserve', ({ ids, castId, delta }) => {
     bulkAdjustReserve(ids, castId, delta)
   })
+  handle('scenes:pickCovers', ({ covers }) => ({ picked: pickSceneCovers(covers) }))
   handle('scenes:bulkClearFavorites', ({ ids }) => {
     bulkClearFavorites(ids)
   })
@@ -811,6 +814,40 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
     if (isUnderImagesRoot(filePath)) shell.showItemInFolder(filePath)
   })
 
+  handle('images:productionFolder', async ({ choose }) => {
+    let directory = getSetting(PRODUCTION_EXPORT_FOLDER) || null
+    if (choose) {
+      const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+      const folder = await showOpenDialog(win, {
+        title: t('ui.sceneAssetExportFolder'),
+        defaultPath: directory ?? undefined,
+        properties: ['openDirectory', 'createDirectory']
+      })
+      if (!folder.canceled && folder.filePaths[0]) {
+        directory = folder.filePaths[0]
+        setSetting(PRODUCTION_EXPORT_FOLDER, directory)
+      }
+    }
+    return { directory }
+  })
+  handle('images:saveProductionFile', async ({ directory, outfit, name, data }) => {
+    if (!directory || directory !== getSetting(PRODUCTION_EXPORT_FOLDER))
+      throw new Error('Production export folder has changed')
+    return { saved: await saveProductionFile(directory, outfit, name, data) }
+  })
+  handle('images:saveMaskArchive', async ({ data }) => {
+    if (!(data instanceof Uint8Array) || data.byteLength < 4 ||
+        data.byteLength > 512 * 1024 * 1024 || data[0] !== 0x50 || data[1] !== 0x4b)
+      throw new Error('Invalid mask archive')
+    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+    const result = await showSaveDialog(win, {
+      defaultPath: 'nais3-masked-images.zip',
+      filters: [{ name: 'ZIP', extensions: ['zip'] }]
+    })
+    if (result.canceled || !result.filePath) return { saved: false }
+    writeFileSync(result.filePath, data, { flag: 'wx' })
+    return { saved: true }
+  })
   handle('images:saveAs', async ({ filePath }) => {
     const memory = isMemoryPath(filePath)
     if (!memory && !isUnderImagesRoot(filePath)) return { saved: false }

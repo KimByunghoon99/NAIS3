@@ -978,6 +978,15 @@ async function dispatch(channel: string, rawRequest: unknown): Promise<unknown> 
     download(item.base64, `nais3-${item.id}.png`)
     return { saved: true }
   }
+  if (channel === 'images:saveMaskArchive') {
+    const url = URL.createObjectURL(new Blob([new Uint8Array((request as IpcInvokeMap['images:saveMaskArchive']['req']).data)], { type: 'application/zip' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'nais3-masked-images.zip'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    return { saved: true }
+  }
   if (channel === 'images:saveBase64As') {
     download(String(request.base64), String(request.defaultName ?? 'nais3.png'))
     return { saved: true }
@@ -1591,6 +1600,19 @@ async function mutateScenes(channel: string, request: Record<string, unknown>): 
           item.reserves[castId] = Math.max(0, (item.reserves[castId] ?? 0) + Number(request.delta))
           item.reserveCount = Object.values(item.reserves).reduce((sum, value) => sum + value, 0)
         })
+    }
+    if (channel === 'scenes:pickCovers') {
+      let picked = 0
+      for (const cover of (request as IpcInvokeMap['scenes:pickCovers']['req']).covers) {
+        const image = state.images.reduce<BrowserImage | undefined>((latest, item) =>
+          item.sceneId === cover.sceneId && item.filePath === cover.filePath &&
+          (!latest || item.id > latest.id) ? item : latest, undefined)
+        if (!image || image.favorite) continue
+        image.favorite = true
+        image.reviewStatus = null
+        picked++
+      }
+      return { picked }
     }
     if (channel === 'scenes:bulkClearFavorites') {
       state.images

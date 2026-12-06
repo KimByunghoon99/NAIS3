@@ -1,3 +1,4 @@
+import { BatchMaskDialog } from './batch-mask-dialog'
 import {
   DndContext,
   DragOverlay,
@@ -120,6 +121,7 @@ export function LibraryMode(): React.JSX.Element {
   const [dragOver, setDragOver] = useState(false)
   useDragEndCleanup(() => setDragOver(false))
   const [lightboxIdx, setLightboxIdx] = useState(-1)
+  const [batchMasks, setBatchMasks] = useState<LibraryImage[] | null>(null)
   const sentinelRef = useRef<HTMLDivElement>(null)
 
   // 드래그 재정렬 (5px 이동해야 시작 — 클릭과 구분). DragOverlay 클론 방식은 씬 그리드와 동일
@@ -540,6 +542,11 @@ export function LibraryMode(): React.JSX.Element {
           <Button size="sm" variant="ghost" onClick={clearSelection}>
             {t('ui.deselectAll')}
           </Button>
+          <Button size="sm" variant="ghost" disabled={selection.size === 0}
+            onClick={() => setBatchMasks(images.filter((image) => selection.has(image.id)))}>
+            {t('ui.batchMaskTitle')}
+          </Button>
+          {batchMasks && <BatchMaskDialog targets={batchMasks} close={() => setBatchMasks(null)} />}
           <div className="flex-1" />
           {currentStack ? (
             <Button

@@ -298,11 +298,11 @@ function pointer(canvas: HTMLCanvasElement, type: string, x: number, y: number):
     new PointerEvent(type, { pointerId: 1, button: 0, clientX: x, clientY: y, bubbles: true })
   )
 }
-function historyKey(shiftKey: boolean): void {
+function historyKey(shiftKey: boolean, redoWithY = false): void {
   window.dispatchEvent(
     new KeyboardEvent('keydown', {
-      key: 'z',
-      code: 'KeyZ',
+      key: redoWithY ? 'y' : 'z',
+      code: redoWithY ? 'KeyY' : 'KeyZ',
       ctrlKey: true,
       shiftKey,
       bubbles: true,
@@ -315,7 +315,7 @@ async function expectCanvasMatchesHistory(dataOps: () => string[]): Promise<void
   const incremental = dataOps()
   await act(async () => {
     historyKey(false)
-    historyKey(true)
+    historyKey(false, true)
   })
   expect(incremental).toEqual(dataOps())
 }

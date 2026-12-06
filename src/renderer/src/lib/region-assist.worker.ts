@@ -10,13 +10,18 @@ import wasmAsset from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url'
 import moduleAsset from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url'
 import { base64ToBytes } from './decode-image'
 
-import { inferRegionPreference, validRegionFeatures, type RegionExample } from '@shared/region-preferences'
+import {
+  inferRegionPreference,
+  validRegionFeatures,
+  type RegionExample
+} from '@shared/region-preferences'
 
 type Device = 'webgpu' | 'wasm'
 interface RegionJob {
   device: Device
   base64: string
   examples?: RegionExample[]
+  candidate?: number
   points: { x: number; y: number; include: boolean }[]
 }
 
@@ -74,10 +79,10 @@ function poolFeatures(
   const values = tensor.data as ArrayLike<number>
   let count = 0
   for (let y = 0; y < rows; y++) {
-    const py = (y + 0.5) * padded[2] / rows / resized[0]
+    const py = ((y + 0.5) * padded[2]) / rows / resized[0]
     if (py >= 1) break
     for (let x = 0; x < columns; x++) {
-      const px = (x + 0.5) * padded[3] / columns / resized[1]
+      const px = ((x + 0.5) * padded[3]) / columns / resized[1]
       if (px >= 1) break
       if (!mask[Math.floor(py * height) * width + Math.floor(px * width)]) continue
       count++
@@ -88,42 +93,58 @@ function poolFeatures(
   return count ? features.map((value) => value / count) : []
 }
 
+type Embeddings = Awaited<ReturnType<SamModel['get_image_embeddings']>>
+let activeImage:
+  { device: Device; base64: string; image: RawImage; embeddings?: Embeddings } | undefined
+
 async function suggest(
   job: RegionJob
 ): Promise<{ width: number; height: number; data: Uint8Array<ArrayBuffer>; features: number[] }> {
   const { model, processor } = await load(job.device)
-  const image = await RawImage.fromBlob(new Blob([base64ToBytes(job.base64)]))
+  if (activeImage?.device !== job.device || activeImage.base64 !== job.base64) {
+    activeImage?.embeddings?.image_embeddings.dispose()
+    activeImage?.embeddings?.image_positional_embeddings.dispose()
+    activeImage = undefined
+    const image = await RawImage.fromBlob(new Blob([base64ToBytes(job.base64)]))
+    activeImage = { device: job.device, base64: job.base64, image }
+  }
+  const cached = activeImage
+  const { image } = cached
   const gridPoints = [0.17, 0.5, 0.83].flatMap((y) =>
     [0.17, 0.5, 0.83].map((x) => [{ x, y, include: true }])
   )
   const cues = job.examples ? gridPoints : [job.points]
   const combined = new Uint8Array(image.width * image.height)
-  let embeddings: Awaited<ReturnType<SamModel['get_image_embeddings']>> | undefined
-  try {
-    for (const cue of cues) {
-      const points = cue.map(({ x, y }) => [
-        Math.max(0, Math.min(image.width - 1, Math.round(x * image.width))),
-        Math.max(0, Math.min(image.height - 1, Math.round(y * image.height)))
-      ])
-      const inputs = await processor(image, {
-        input_points: [points],
-        input_labels: [cue.map((point) => (point.include ? 1 : 0))]
-      })
-      embeddings ??= await model.get_image_embeddings(inputs)
-      const proposal = await findRegion(model, processor, inputs, embeddings, image)
-      if (!job.examples) return proposal
-      // Ignore near-full-image proposals, which are usually the canvas or background.
-      const covered = proposal.data.reduce((count, pixel) => count + pixel, 0)
-      if (covered < combined.length * 0.9 && validRegionFeatures(proposal.features) &&
-          inferRegionPreference(proposal.features, job.examples) === 'cover') {
-        for (let i = 0; i < combined.length; i++) combined[i] |= proposal.data[i]
-      }
+  for (const cue of cues) {
+    const points = cue.map(({ x, y }) => [
+      Math.max(0, Math.min(image.width - 1, Math.round(x * image.width))),
+      Math.max(0, Math.min(image.height - 1, Math.round(y * image.height)))
+    ])
+    const inputs = await processor(image, {
+      input_points: [points],
+      input_labels: [cue.map((point) => (point.include ? 1 : 0))]
+    })
+    cached.embeddings ??= await model.get_image_embeddings(inputs)
+    const proposal = await findRegion(
+      model,
+      processor,
+      inputs,
+      cached.embeddings,
+      image,
+      job.examples ? undefined : job.candidate
+    )
+    if (!job.examples) return proposal
+    // Ignore near-full-image proposals, which are usually the canvas or background.
+    const covered = proposal.data.reduce((count, pixel) => count + pixel, 0)
+    if (
+      covered < combined.length * 0.9 &&
+      validRegionFeatures(proposal.features) &&
+      inferRegionPreference(proposal.features, job.examples) === 'cover'
+    ) {
+      for (let i = 0; i < combined.length; i++) combined[i] |= proposal.data[i]
     }
-    return { width: image.width, height: image.height, data: combined, features: [] }
-  } finally {
-    embeddings?.image_embeddings.dispose()
-    embeddings?.image_positional_embeddings.dispose()
   }
+  return { width: image.width, height: image.height, data: combined, features: [] }
 }
 
 async function findRegion(
@@ -131,15 +152,23 @@ async function findRegion(
   processor: SamProcessor,
   inputs: Awaited<ReturnType<SamProcessor['_call']>>,
   embeddings: Awaited<ReturnType<SamModel['get_image_embeddings']>>,
-  image: RawImage
+  image: RawImage,
+  candidate?: number
 ): Promise<{ width: number; height: number; data: Uint8Array<ArrayBuffer>; features: number[] }> {
-  const output = (await model({ ...inputs, ...embeddings })) as { pred_masks: Tensor; iou_scores: Tensor }
+  const output = (await model({ ...inputs, ...embeddings })) as {
+    pred_masks: Tensor
+    iou_scores: Tensor
+  }
   const masks = (await processor.post_process_masks(
     output.pred_masks,
     inputs.original_sizes,
     inputs.reshaped_input_sizes
   )) as Tensor[]
-  const selected = bestMask(output.iou_scores.data as ArrayLike<number>)
+  const scores = output.iou_scores.data as ArrayLike<number>
+  const selected =
+    candidate !== undefined && candidate >= 0 && candidate < scores.length
+      ? candidate
+      : bestMask(scores)
   const size = image.width * image.height
   const offset = selected * size
   const tensor = masks[0]?.data as ArrayLike<number> | undefined
@@ -147,8 +176,12 @@ async function findRegion(
   const data = new Uint8Array(size)
   for (let i = 0; i < size; i++) if (tensor[offset + i]) data[i] = 1
   const features = poolFeatures(
-    embeddings.image_embeddings, data, image.width, image.height,
-    inputs.reshaped_input_sizes[0], inputs.pixel_values.dims
+    embeddings.image_embeddings,
+    data,
+    image.width,
+    image.height,
+    inputs.reshaped_input_sizes[0],
+    inputs.pixel_values.dims
   )
   return { width: image.width, height: image.height, data, features }
 }

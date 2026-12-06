@@ -2,6 +2,8 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
 import { expect, it, vi } from 'vitest'
+import sharp from '../src/main/sharp'
+import { cleanWebp, saveProductionFile } from '../src/main/scenes/production-export'
 import { writeSceneAsset } from '../src/main/scenes/asset-export'
 
 vi.mock('electron', () => ({ app: {}, BrowserWindow: {}, dialog: {}, safeStorage: {} }))
@@ -17,6 +19,34 @@ it('skips collisions by default and atomically replaces an explicitly approved o
     expect(readFileSync(output, 'utf8')).toBe('second')
     expect(readdirSync(folder)).toEqual(['01A.webp'])
   } finally {
-    rmSync(folder, { recursive: true, force: true })
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 })
+  }
+})
+
+it('removes embedded metadata and writes independent outfit numbers without overwriting', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'nais3-production-export-'))
+  try {
+    const pixels = Buffer.from(
+      Array.from({ length: 4096 }, (_, i) => [20, 50, 100, i % 2 ? 255 : 254]).flat()
+    )
+    const input = await sharp(pixels, { raw: { width: 64, height: 64, channels: 4 } })
+      .withExif({ IFD0: { ImageDescription: 'Original private generation metadata' } })
+      .png()
+      .toBuffer()
+    expect((await sharp(input).metadata()).exif).toBeDefined()
+    const output = await cleanWebp(input)
+    const meta = await sharp(output).metadata()
+    expect(meta.format).toBe('webp')
+    expect(meta.exif).toBeUndefined()
+    expect(meta.xmp).toBeUndefined()
+    const rgba = await sharp(output).ensureAlpha().raw().toBuffer()
+    expect(rgba.every((value, index) => index % 4 !== 3 || value === 255)).toBe(true)
+    expect(await saveProductionFile(folder, 'N1', '1.webp', output)).toBe(true)
+    expect(await saveProductionFile(folder, 'N1', '1.webp', output)).toBe(false)
+    expect(await saveProductionFile(folder, 'N2', '1.webp', output)).toBe(true)
+    expect(readFileSync(join(folder, 'N1', '1.webp'))).toEqual(output)
+    expect(readdirSync(join(folder, 'N1'))).toEqual(['1.webp'])
+  } finally {
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 })
   }
 })

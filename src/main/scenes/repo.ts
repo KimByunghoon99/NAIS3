@@ -556,6 +556,18 @@ export function deleteNonFavorites(sceneId: number): number {
   return rows.length
 }
 
+export function pickSceneCovers(covers: { sceneId: number; filePath: string }[]): number {
+  const db = getDb()
+  const update = db.prepare(
+    `UPDATE images SET favorite = 1, review_status = NULL
+     WHERE id = (SELECT id FROM images WHERE scene_id = ? AND file_path = ? ORDER BY id DESC LIMIT 1)
+       AND favorite = 0`
+  )
+  return db.transaction(() =>
+    covers.reduce((count, cover) => count + update.run(cover.sceneId, cover.filePath).changes, 0)
+  )()
+}
+
 export function setImageFavorite(id: number, favorite: boolean): void {
   getDb()
     .prepare(
