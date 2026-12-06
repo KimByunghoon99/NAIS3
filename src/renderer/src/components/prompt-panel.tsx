@@ -39,6 +39,7 @@ import { useLayoutStore } from '../stores/layout-store'
 import { useCharRefsStore, useVibesStore } from '../stores/refs-store'
 import { useScenesStore } from '../stores/scenes-store'
 import { PromptEditor } from './prompt-editor'
+import { PromptTagTools } from './prompt-tag-tools'
 import { PromptPresetBar } from './prompt-preset-bar'
 import { CharacterOverlay } from './character-overlay'
 import { FragmentOverlay } from './fragment-overlay'
@@ -327,6 +328,10 @@ export function PromptPanel(): React.JSX.Element {
             action={
               <div className="flex items-center gap-1">
                 {promptSplitEnabled && <TokenBadge tokens={tokenTotals.pos} limit={tokenLimit} />}
+                <PromptTagTools
+                  value={prompt}
+                  onChange={promptSplitEnabled ? undefined : handlePositiveChange}
+                />
                 <SyntaxHelp />
               </div>
             }
@@ -368,6 +373,7 @@ export function PromptPanel(): React.JSX.Element {
           }
         >
           <CollapseHeader
+            action={<PromptTagTools value={negativePrompt} onChange={handleNegativeChange} />}
             label="ui.negative"
             collapsed={negCollapsed}
             onToggle={() => setNegCollapsed((v) => !v)}

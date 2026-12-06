@@ -555,6 +555,16 @@ export const KO = {
   'ui.value13Tag': '1.3::태그::',
   'ui.weightAbove1StrongerBelow1WeakerNegativeAllowed':
     '강조 (1보다 크면 강함, 작으면 약함/음수 가능)',
+  'ui.promptTagTools': '태그 검사 및 정리',
+  'ui.promptTagToolsUnsupported':
+    '조각, 주석 또는 닫히지 않은 가중치가 있어 이 입력을 검사할 수 없습니다.',
+  'ui.promptDuplicateTagsValue': '겹치는 태그 · {0}',
+  'ui.promptNoDuplicateTags': '검사 범위에 겹치는 태그가 없습니다.',
+  'ui.promptTagRuleConditions': '모두 있어야 하는 태그 (쉼표로 구분)',
+  'ui.promptTagRuleRemovals': '제거할 태그 (쉼표로 구분)',
+  'ui.promptTagRulePreviewValue': '제거 예정 · {0}',
+  'ui.promptTagRuleNoChanges': '제거할 태그가 없습니다.',
+  'ui.promptTagRuleApply': '정리 적용',
   'ui.promptSyntaxHelp': '프롬프트 문법 도움말',
   'ui.promptSyntax': '프롬프트 문법',
   'ui.notYetSupportedByTheSelectedModel': '선택한 모델에서는 아직 지원하지 않습니다',

@@ -565,6 +565,16 @@ export const EN = {
   'ui.value13Tag': '1.3::tag::',
   'ui.weightAbove1StrongerBelow1WeakerNegativeAllowed':
     'Weight (above 1 = stronger, below 1 = weaker, negative allowed)',
+  'ui.promptTagTools': 'Inspect and clean tags',
+  'ui.promptTagToolsUnsupported':
+    'This input contains fragments, comments, or unsupported prompt syntax.',
+  'ui.promptDuplicateTagsValue': 'Repeated tags: {0}',
+  'ui.promptNoDuplicateTags': 'No repeated tags in the inspected text.',
+  'ui.promptTagRuleConditions': 'Required tags (comma separated)',
+  'ui.promptTagRuleRemovals': 'Tags to remove (comma separated)',
+  'ui.promptTagRulePreviewValue': 'Will remove: {0}',
+  'ui.promptTagRuleNoChanges': 'No tags to remove.',
+  'ui.promptTagRuleApply': 'Apply cleanup',
   'ui.promptSyntaxHelp': 'Prompt syntax help',
   'ui.promptSyntax': 'Prompt syntax',
   'ui.notYetSupportedByTheSelectedModel': 'Not yet supported by the selected model',
