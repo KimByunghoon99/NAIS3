@@ -43,6 +43,7 @@ import { useScenesStore } from '../stores/scenes-store'
 import { PromptEditor } from './prompt-editor'
 import { PromptTagTools } from './prompt-tag-tools'
 import { PromptPresetBar } from './prompt-preset-bar'
+import { ArtistComparison } from './artist-comparison'
 import { CharacterOverlay } from './character-overlay'
 import { FragmentOverlay } from './fragment-overlay'
 import { ParamsDialog } from './params-dialog'
@@ -331,7 +332,12 @@ export function PromptPanel(): React.JSX.Element {
           )}
         </AnimatePresence>
         {/* 프롬프트 프리셋 — 포지티브 프롬프트 위 */}
-        <PromptPresetBar />
+        <div className="flex shrink-0 items-center gap-1">
+          <div className="min-w-0 flex-1">
+            <PromptPresetBar />
+          </div>
+          <ArtistComparison />
+        </div>
         <div
           className={'flex min-h-0 flex-col gap-1 ' + (posCollapsed ? 'flex-none' : 'min-h-9')}
           style={

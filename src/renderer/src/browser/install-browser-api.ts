@@ -12,6 +12,7 @@ import {
   resolveCharacterPromptPatch
 } from '@shared/character-prompt-slots'
 import { removeComments } from '@shared/nai-presets'
+import { isComparisonBatch } from '@shared/artist-comparison'
 import { modelCapabilities } from '@shared/nai-models'
 import { metadataFromPayloadJson } from '@shared/image-metadata'
 import { compileSearchFilter } from '@shared/search-query'
@@ -575,7 +576,10 @@ async function dispatch(channel: string, rawRequest: unknown): Promise<unknown> 
   }
 
   if (channel === 'queue:status') return queueSnapshot()
-  if (channel === 'queue:enqueue') {
+  if (channel === 'queue:enqueue' || channel === 'queue:enqueueComparison') {
+    const comparison = channel === 'queue:enqueueComparison' ? request.requests : null
+    if (channel === 'queue:enqueueComparison' && !isComparisonBatch(comparison))
+      throw new Error('Invalid artist comparison batch')
     const state = await readBrowserState()
     const savedDelay = Number(state.settings.gen_delay_ms)
     queue.delayMs = Number.isFinite(savedDelay) ? normalizeDelayMs(savedDelay) : 600
@@ -586,10 +590,13 @@ async function dispatch(channel: string, rawRequest: unknown): Promise<unknown> 
     })
     const generation = request.request as GenerationRequest
     const count = Math.max(1, Number(request.count) || 1)
-    const ids = Array.from({ length: count }, (_, index) => {
+    const seeds = isComparisonBatch(comparison)
+      ? comparison
+      : Array.from({ length: count }, (_, index) =>
+          index === 0 ? generation : { ...generation, seed: generation.seed + index }
+        )
+    const ids = seeds.map((seededRequest) => {
       const id = crypto.randomUUID()
-      const seededRequest =
-        index === 0 ? generation : { ...generation, seed: generation.seed + index }
       queue.items.push({
         id,
         state: 'pending',

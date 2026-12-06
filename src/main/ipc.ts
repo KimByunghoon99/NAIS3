@@ -11,6 +11,7 @@ import {
 import type { IpcMainInvokeEvent, NativeImage } from 'electron'
 import { showOpenDialog, showSaveDialog } from './dialogs'
 import { applyZoom } from './zoom'
+import { isComparisonBatch } from '../shared/artist-comparison'
 import type {
   IpcEventMap,
   IpcInvokeMap,
@@ -387,6 +388,12 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
     const blocked = await anlasGuardBlockForQueue(Array.from({ length: count }, () => request))
     if (blocked) return { ids: [], blocked }
     return { ids: ctx.queue.enqueue(request, count, randomCharacterPrompts) }
+  })
+  handle('queue:enqueueComparison', async ({ requests }) => {
+    if (!isComparisonBatch(requests)) throw new Error('Invalid artist comparison batch')
+    const blocked = await anlasGuardBlockForQueue(requests)
+    if (blocked) return { ids: [], blocked }
+    return { ids: ctx.queue.enqueueRequests(requests, () => {}) }
   })
   handle('queue:cancel', ({ ids }) => {
     ctx.queue.cancel(ids)

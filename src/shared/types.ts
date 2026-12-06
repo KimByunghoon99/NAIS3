@@ -666,6 +666,10 @@ export interface IpcInvokeMap {
     /** blocked: Anlas 가드가 예약 전에 막은 이유 (ids는 빈 배열) */
     res: { ids: string[]; blocked?: string }
   }
+  'queue:enqueueComparison': {
+    req: { requests: GenerationRequest[] }
+    res: { ids: string[]; blocked?: string }
+  }
   'queue:cancel': { req: { ids: string[] }; res: void }
   'queue:status': { req: void; res: QueueStatus }
   /** filter가 있으면 일치하는 기록만 — total은 일치 수, unfilteredTotal은 전체 기록 수 */

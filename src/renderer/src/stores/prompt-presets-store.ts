@@ -90,25 +90,32 @@ export function partsForApply(p: Pick<PromptPreset, 'prompt' | 'promptParts'>): 
   return splitPromptForPreset(p.prompt)
 }
 
-export function applyPromptPreset(id: number): boolean {
-  const presets = usePromptPresetsStore.getState()
-  const preset = presets.presets.find((item) => item.id === id)
-  if (!preset) return false
-  const generation = useGenerationStore.getState()
-  const parameters = presetParamsForApply(preset.params, generation.request.model)
-  const capabilities = modelCapabilities(parameters.model ?? generation.request.model)
+export function generationPatchForPreset(
+  preset: PromptPreset,
+  currentModel: string
+): Partial<GenerationRequest> {
+  const parameters = presetParamsForApply(preset.params, currentModel)
+  const capabilities = modelCapabilities(parameters.model ?? currentModel)
   const refs = preset.params?.artistProfile?.references
   const ids = (value: unknown): number[] | undefined =>
     Array.isArray(value) ? value.filter((id) => Number.isSafeInteger(id) && id > 0) : undefined
-  presets.setActive(id)
-  generation.patchRequest({
+  return {
     prompt: preset.prompt,
     promptParts: partsForApply(preset),
     negativePrompt: preset.negativePrompt,
     ...parameters,
     vibeIds: capabilities.vibes ? ids(refs?.vibeIds) : undefined,
     charRefIds: capabilities.characterReferences ? ids(refs?.charRefIds) : undefined
-  })
+  }
+}
+
+export function applyPromptPreset(id: number): boolean {
+  const presets = usePromptPresetsStore.getState()
+  const preset = presets.presets.find((item) => item.id === id)
+  if (!preset) return false
+  const generation = useGenerationStore.getState()
+  presets.setActive(id)
+  generation.patchRequest(generationPatchForPreset(preset, generation.request.model))
   return true
 }
 
