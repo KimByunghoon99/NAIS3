@@ -57,9 +57,37 @@ function bestMask(scores: ArrayLike<number>): number {
   return best
 }
 
+function poolFeatures(
+  tensor: Tensor,
+  mask: Uint8Array,
+  width: number,
+  height: number,
+  resized: number[],
+  padded: readonly number[]
+): number[] {
+  const [, channels, rows, columns] = tensor.dims
+  const area = rows * columns
+  const features = Array<number>(channels).fill(0)
+  const values = tensor.data as ArrayLike<number>
+  let count = 0
+  for (let y = 0; y < rows; y++) {
+    const py = (y + 0.5) * padded[2] / rows / resized[0]
+    if (py >= 1) break
+    for (let x = 0; x < columns; x++) {
+      const px = (x + 0.5) * padded[3] / columns / resized[1]
+      if (px >= 1) break
+      if (!mask[Math.floor(py * height) * width + Math.floor(px * width)]) continue
+      count++
+      const offset = y * columns + x
+      for (let c = 0; c < channels; c++) features[c] += values[c * area + offset]
+    }
+  }
+  return count ? features.map((value) => value / count) : []
+}
+
 async function suggest(
   job: RegionJob
-): Promise<{ width: number; height: number; data: Uint8Array<ArrayBuffer> }> {
+): Promise<{ width: number; height: number; data: Uint8Array<ArrayBuffer>; features: number[] }> {
   const { model, processor } = await load(job.device)
   const image = await RawImage.fromBlob(new Blob([base64ToBytes(job.base64)]))
   const points = job.points.map(({ x, y }) => [
@@ -70,7 +98,8 @@ async function suggest(
     input_points: [points],
     input_labels: [job.points.map((point) => (point.include ? 1 : 0))]
   })
-  const output = (await model(inputs)) as { pred_masks: Tensor; iou_scores: Tensor }
+  const embeddings = await model.get_image_embeddings(inputs)
+  const output = (await model({ ...inputs, ...embeddings })) as { pred_masks: Tensor; iou_scores: Tensor }
   const masks = (await processor.post_process_masks(
     output.pred_masks,
     inputs.original_sizes,
@@ -83,7 +112,11 @@ async function suggest(
   if (!tensor || tensor.length < offset + size) throw new Error('Invalid region mask result')
   const data = new Uint8Array(size)
   for (let i = 0; i < size; i++) if (tensor[offset + i]) data[i] = 1
-  return { width: image.width, height: image.height, data }
+  const features = poolFeatures(
+    embeddings.image_embeddings, data, image.width, image.height,
+    inputs.reshaped_input_sizes[0], inputs.pixel_values.dims
+  )
+  return { width: image.width, height: image.height, data, features }
 }
 
 self.onmessage = (event: MessageEvent<RegionJob>) => {

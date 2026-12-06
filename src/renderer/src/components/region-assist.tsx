@@ -1,12 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { useT } from '../lib/i18n'
 import { toast } from '../stores/toast-store'
+import {
+  inferRegionPreference, readRegionExamples, rememberRegionExample, validRegionFeatures,
+  type RegionExample, type RegionPreference
+} from '@shared/region-preferences'
 import { Button } from './ui/button'
 
 type Device = 'webgpu' | 'wasm'
 type Point = { x: number; y: number; include: boolean }
 export type RegionMask = { width: number; height: number; data: Uint8Array<ArrayBuffer> }
-type WorkerAnswer = ({ ok: true } & RegionMask) | { ok: false }
+type Suggestion = RegionMask & { features: number[] }
+const preferenceKey = 'region-assist.examples.v1'
+type WorkerAnswer = ({ ok: true } & Suggestion) | { ok: false }
 
 export function RegionAssist({
   base64,
@@ -22,9 +28,42 @@ export function RegionAssist({
   const live = useRef(false)
   const overlay = useRef<HTMLCanvasElement>(null)
   const [points, setPoints] = useState<Point[]>([])
-  const [result, setResult] = useState<RegionMask | null>(null)
+  const [result, setResult] = useState<Suggestion | null>(null)
   const [device, setDevice] = useState<Device | null>(null)
   const [busy, setBusy] = useState(false)
+  const [examples, setExamples] = useState<RegionExample[] | null>(null)
+  const [saving, setSaving] = useState(false)
+  const preference = result && examples && validRegionFeatures(result.features)
+    ? inferRegionPreference(result.features, examples)
+    : null
+
+  useEffect(() => {
+    let active = true
+    void window.nais.invoke('settings:get', { key: preferenceKey }).then(({ value }) => {
+      if (active) setExamples(readRegionExamples(JSON.parse(value ?? 'null')))
+    }).catch(() => {
+      if (active) setExamples([])
+    })
+    return () => { active = false }
+  }, [])
+
+  const saveExamples = async (next: RegionExample[]): Promise<void> => {
+    setSaving(true)
+    try {
+      await window.nais.invoke('settings:set', { key: preferenceKey, value: JSON.stringify(next) })
+      if (live.current) setExamples(next)
+    } catch {
+      if (live.current) toast(t('ui.regionExamplesFailed'), 'error')
+    } finally {
+      if (live.current) setSaving(false)
+    }
+  }
+
+  const teach = (label: RegionPreference): void => {
+    if (!result || !examples || !validRegionFeatures(result.features)) return
+    void saveExamples(rememberRegionExample(examples, { label, features: result.features }))
+  }
+
 
   useEffect(() => {
     live.current = true
@@ -49,14 +88,14 @@ export function RegionAssist({
     context.putImageData(pixels, 0, 0)
   }, [result])
 
-  const run = async (target: Device): Promise<RegionMask> => {
+  const run = async (target: Device): Promise<Suggestion> => {
     await window.nais.invoke('models:prepareRegion', { device: target })
     if (!live.current) throw new Error('Region editor closed')
     worker.current ??= new Worker(new URL('../lib/region-assist.worker.ts', import.meta.url), {
       type: 'module'
     })
     const instance = worker.current
-    return new Promise<RegionMask>((resolve, reject) => {
+    return new Promise<Suggestion>((resolve, reject) => {
       const timer = setTimeout(() => {
         instance.terminate()
         if (worker.current === instance) worker.current = null
@@ -180,6 +219,24 @@ export function RegionAssist({
         >
           {t('ui.regionAssistApply')}
         </Button>
+        {result && examples && validRegionFeatures(result.features) && (
+          <>
+            <Button variant="ghost" disabled={saving} onClick={() => teach('cover')}>
+              {t('ui.regionTeachCover')}
+            </Button>
+            <Button variant="ghost" disabled={saving} onClick={() => teach('keep')}>
+              {t('ui.regionTeachKeep')}
+            </Button>
+          </>
+        )}
+        {examples && examples.length > 0 && (
+          <Button variant="ghost" disabled={saving} onClick={() => void saveExamples([])}>
+            {t('ui.regionResetExamples', examples.length)}
+          </Button>
+        )}
+        {preference && <span className="text-[12px] text-muted">
+          {t(preference === 'cover' ? 'ui.regionPrefersCover' : 'ui.regionPrefersKeep')}
+        </span>}
         {result && device && (
           <span className="text-[12px] text-muted">{device === 'webgpu' ? 'WebGPU' : 'CPU'}</span>
         )}
