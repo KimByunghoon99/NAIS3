@@ -18,6 +18,7 @@ interface FragmentsState {
   closeEditor: () => void
   load: () => Promise<void>
   create: (folderId: number | null) => Promise<number>
+  saveTagGroup: (name: string, content: string) => Promise<string | undefined>
   update: (id: number, patch: { name?: string; content?: string }) => void
   remove: (id: number) => void
   createFolder: (name: string) => Promise<void>
@@ -67,6 +68,12 @@ export const useFragmentsStore = create<FragmentsState>((set, get) => ({
     const { id } = await window.nais.invoke('frags:create', { name: t('ui.newFragment'), folderId })
     await get().load() // 이름 중복 처리(name-2 등)가 메인에서 일어나므로 재로드
     return id
+  },
+
+  saveTagGroup: async (name, content) => {
+    const { id } = await window.nais.invoke('frags:create', { name, folderId: null, content })
+    await get().load()
+    return get().items.find((fragment) => fragment.id === id)?.name
   },
 
   update: (id, patch) => {

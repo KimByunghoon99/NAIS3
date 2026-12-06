@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   applyPromptRules,
   findDuplicateTags,
-  inspectDuplicateTags
+  inspectDuplicateTags,
+  inspectPromptTags
 } from '../src/shared/custom/prompt-rules'
 
 describe('custom prompt rules', () => {
@@ -45,5 +46,13 @@ describe('custom prompt rules', () => {
   })
   it('detects normalized duplicate tags', () => {
     expect(findDuplicateTags('blue eyes, BLUE_EYES, shoes')).toEqual(['blue eyes'])
+  })
+
+  it('flags semantic conflicts but treats eye aliases as alternatives for the same tag', () => {
+    expect(inspectPromptTags('eyes closed, closed eyes')?.conflicts).toEqual([])
+    expect(inspectPromptTags('eyes closed, 1.2::open eyes::, solo, 2girls')?.conflicts).toEqual([
+      ['eyes closed', 'open eyes'],
+      ['solo', '2girls']
+    ])
   })
 })

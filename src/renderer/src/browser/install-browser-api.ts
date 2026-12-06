@@ -732,10 +732,14 @@ async function dispatch(channel: string, rawRequest: unknown): Promise<unknown> 
   if (channel === 'frags:create') {
     const id = await mutateBrowserState((state) => {
       const id = nextBrowserId(state)
+      const base = String(request.name)
+      const existing = new Set(state.fragments.map((fragment) => fragment.name.toLowerCase()))
+      let name = base
+      for (let suffix = 2; existing.has(name.toLowerCase()); suffix++) name = base + '-' + suffix
       state.fragments.push({
         id,
-        name: String(request.name),
-        content: '',
+        name,
+        content: typeof request.content === 'string' ? request.content : '',
         folderId: (request.folderId as number | null) ?? null
       })
       return id
@@ -998,7 +1002,8 @@ async function dispatch(channel: string, rawRequest: unknown): Promise<unknown> 
   }
   if (channel === 'images:showInFolder') return undefined
   if (channel === 'images:saveCover') {
-    if (request.format !== 'png' && request.format !== 'webp') throw new Error('Invalid cover format')
+    if (request.format !== 'png' && request.format !== 'webp')
+      throw new Error('Invalid cover format')
     download(
       String(request.base64).replace(/^data:[^,]+,/, ''),
       String(request.defaultName),

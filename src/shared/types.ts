@@ -708,7 +708,7 @@ export interface IpcInvokeMap {
   /** 폴더 삭제 — 소속 카드는 미분류로 이동 */
   'chars:folderDelete': { req: { id: number }; res: void }
   'frags:list': { req: void; res: { folders: ListFolder[]; items: Fragment[] } }
-  'frags:create': { req: { name: string; folderId: number | null }; res: { id: number } }
+  'frags:create': { req: { name: string; folderId: number | null; content?: string }; res: { id: number } }
   'frags:update': {
     req: { id: number; patch: { name?: string; content?: string } }
     res: void

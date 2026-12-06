@@ -637,6 +637,12 @@ export const KO = {
   'ui.commonNegativeAvoidPubicHair': '음모 태그 억제',
   'ui.commonNegativeCustom': '추가할 네거티브 태그',
   'ui.commonNegativePreviewValue': '추가되는 태그 · {0}',
+  'ui.promptPotentialConflicts': '함께 있으면 충돌할 수 있는 태그',
+  'ui.promptSaveTagGroup': '이 텍스트를 조각으로 저장',
+  'ui.promptTagGroupName': '공용 조각 이름',
+  'ui.promptTagGroupInvalidName': '조각 이름에 특수문자나 줄바꿈을 넣을 수 없습니다.',
+  'ui.promptTagGroupSavedValue': '저장했습니다. 프롬프트에서 {0}으로 불러오세요.',
+  'ui.promptTagGroupSaveFailed': '공용 조각을 저장하지 못했습니다.',
   'ui.promptTagTools': '태그 검사 및 정리',
   'ui.promptTagToolsUnsupported':
     '조각, 주석 또는 닫히지 않은 가중치가 있어 이 입력을 검사할 수 없습니다.',

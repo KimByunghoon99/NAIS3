@@ -647,6 +647,12 @@ export const EN = {
   'ui.commonNegativeAvoidPubicHair': 'Suppress pubic hair',
   'ui.commonNegativeCustom': 'Additional negative tags',
   'ui.commonNegativePreviewValue': 'Added tags: {0}',
+  'ui.promptPotentialConflicts': 'Potentially conflicting tags',
+  'ui.promptSaveTagGroup': 'Save this text as a fragment',
+  'ui.promptTagGroupName': 'Shared fragment name',
+  'ui.promptTagGroupInvalidName': 'Remove special characters or line breaks from the fragment name.',
+  'ui.promptTagGroupSavedValue': 'Saved. Use {0} in a prompt to reuse it.',
+  'ui.promptTagGroupSaveFailed': 'Unable to save the shared fragment.',
   'ui.promptTagTools': 'Inspect and clean tags',
   'ui.promptTagToolsUnsupported':
     'This input contains fragments, comments, or unsupported prompt syntax.',

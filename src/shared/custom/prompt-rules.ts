@@ -158,7 +158,17 @@ export function applyPromptRulesToFields(
   return prompts.map((prompt, index) => cleanTags(prompt, fields[index], remove).prompt)
 }
 
-export function inspectDuplicateTags(prompt: string): string[] | null {
+const CONFLICT_GROUPS = [
+  ['closed eyes', 'eyes closed', 'open eyes', 'eyes open'],
+  ['closed mouth', 'open mouth'],
+  ['front view', 'from behind'],
+  ['standing', 'sitting', 'lying'],
+  ['upper body', 'full body']
+] as const
+
+export function inspectPromptTags(
+  prompt: string
+): { duplicates: string[]; conflicts: string[][] } | null {
   const tags = parseTags(prompt)
   if (!tags) return null
   const seen = new Set<string>()
@@ -168,7 +178,23 @@ export function inspectDuplicateTags(prompt: string): string[] | null {
     if (seen.has(key)) duplicates.add(key)
     seen.add(key)
   }
-  return [...duplicates]
+  const conflicts: string[][] = CONFLICT_GROUPS.map((group) =>
+    group.filter((tag) => seen.has(tag))
+  ).filter(
+    (group) =>
+      group.length > 1 &&
+      !group.every((tag) => tag === 'closed eyes' || tag === 'eyes closed') &&
+      !group.every((tag) => tag === 'open eyes' || tag === 'eyes open')
+  )
+  if (seen.has('solo')) {
+    const multi = [...seen].filter((tag) => /^(?:[2-9]|[1-9]\d+)(?:girls|boys|others)$/.test(tag))
+    if (multi.length) conflicts.push(['solo', ...multi])
+  }
+  return { duplicates: [...duplicates], conflicts }
+}
+
+export function inspectDuplicateTags(prompt: string): string[] | null {
+  return inspectPromptTags(prompt)?.duplicates ?? null
 }
 
 export function findDuplicateTags(prompt: string): string[] {

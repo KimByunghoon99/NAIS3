@@ -743,7 +743,9 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
   })
 
   handle('frags:list', () => listFragments())
-  handle('frags:create', ({ name, folderId }) => ({ id: createFragment(name, folderId) }))
+  handle('frags:create', ({ name, folderId, content }) => ({
+    id: createFragment(name, folderId, content)
+  }))
   handle('frags:update', ({ id, patch }) => {
     updateFragment(id, patch)
   })

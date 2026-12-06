@@ -54,7 +54,7 @@ export function createFragment(name: string, folderId: number | null, content = 
 function uniqueName(name: string): string {
   const db = getDb()
   const exists = (n: string): boolean =>
-    db.prepare('SELECT 1 FROM fragments WHERE name = ?').get(n) !== undefined
+    db.prepare('SELECT 1 FROM fragments WHERE name = ? COLLATE NOCASE').get(n) !== undefined
   if (!exists(name)) return name
   for (let i = 2; ; i++) {
     if (!exists(`${name}-${i}`)) return `${name}-${i}`

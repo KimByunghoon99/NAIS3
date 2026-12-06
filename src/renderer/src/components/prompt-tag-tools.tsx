@@ -2,12 +2,16 @@ import { ListFilter, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import {
   applyPromptRules,
-  inspectDuplicateTags,
+  inspectPromptTags,
   readPromptRules,
   type PromptRule,
   type PromptRuleScope
 } from '@shared/custom/prompt-rules'
 import { useGenerationStore } from '../stores/generation-store'
+import { useFragmentsStore } from '../stores/fragments-store'
+import { askText } from '../stores/dialog-store'
+import { toast } from '../stores/toast-store'
+import { removeComments } from '@shared/nai-presets'
 import { useT } from '../lib/i18n'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 
@@ -39,7 +43,23 @@ export function PromptTagTools({ value, scope, onChange }: PromptTagToolsProps):
   const [open, setOpen] = useState(false)
   const [condition, setCondition] = useState('')
   const [remove, setRemove] = useState('')
-  const duplicates = open ? inspectDuplicateTags(value) : null
+  const inspection = open ? inspectPromptTags(value) : null
+  const duplicates = inspection?.duplicates ?? null
+  const tagGroup = removeComments(value).replace(/\r?\n/g, ' ').trim()
+  const saveTagGroup = async (): Promise<void> => {
+    const name = (await askText(t('ui.promptTagGroupName'), ''))?.trim()
+    if (!name) return
+    if (/[\/\\<>|*#\r\n]/.test(name)) {
+      toast(t('ui.promptTagGroupInvalidName'), 'error')
+      return
+    }
+    try {
+      const actual = await useFragmentsStore.getState().saveTagGroup(name, tagGroup)
+      if (actual) toast(t('ui.promptTagGroupSavedValue', '<' + actual + '>'), 'success')
+    } catch {
+      toast(t('ui.promptTagGroupSaveFailed'), 'error')
+    }
+  }
   const rule = {
     id: 'manual',
     enabled: true,
@@ -76,6 +96,24 @@ export function PromptTagTools({ value, scope, onChange }: PromptTagToolsProps):
         ) : (
           <p className="text-muted">{t('ui.promptNoDuplicateTags')}</p>
         )}
+        {scope === 'positive' && !!inspection?.conflicts.length && (
+          <div className="space-y-0.5">
+            <p className="font-medium">{t('ui.promptPotentialConflicts')}</p>
+            <ul className="list-disc pl-4 text-muted">
+              {inspection.conflicts.map((group) => (
+                <li key={group.join('|')}>{group.join(' / ')}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <button
+          type="button"
+          disabled={!tagGroup}
+          onClick={() => void saveTagGroup()}
+          className="rounded border border-line px-2 py-1 hover:bg-surface-2 disabled:opacity-50"
+        >
+          {t('ui.promptSaveTagGroup')}
+        </button>
         {rules.length > 0 && (
           <ul className="max-h-28 space-y-1 overflow-auto border-t border-line pt-2">
             {rules.map((savedRule) => {
