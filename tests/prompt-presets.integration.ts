@@ -7,6 +7,7 @@ import { setSetting } from '../src/main/db/settings'
 import {
   createPromptPreset,
   duplicatePromptPreset,
+  importPromptPresetTexts,
   listPromptPresets,
   reorderPromptPresets,
   updatePromptPreset
@@ -35,7 +36,7 @@ const params: PresetParams = {
   ucPreset: 2
 }
 
-describe('duplicatePromptPreset', () => {
+describe('prompt preset persistence', () => {
   let root: string
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'nais3-prompt-presets-'))
@@ -46,6 +47,29 @@ describe('duplicatePromptPreset', () => {
   afterEach(() => {
     closeDb()
     rmSync(root, { recursive: true, force: true })
+  })
+
+  it('imports a text bundle atomically, skips exact matches and preserves existing settings', () => {
+    const id = createPromptPreset('풍경', '1.2::mountains::', 'blur', params)
+    const parts = { base: '1.2::mountains::', additional: 'clouds', detail: '' }
+    updatePromptPreset(id, { promptParts: parts })
+    const before = listPromptPresets()
+    const newText = { id: String(id), name: '바다', prompt: 'water', negativePrompt: '' }
+    const oldText = { ...before[0], id: 'foreign-id' }
+
+    expect(() =>
+      importPromptPresetTexts(JSON.stringify({ version: 1, presets: [newText, null] }))
+    ).toThrow()
+    expect(listPromptPresets()).toEqual(before)
+
+    const raw = JSON.stringify({ version: 1, presets: [oldText, newText] })
+    expect(importPromptPresetTexts(raw)).toEqual({ added: 1, skipped: 1 })
+    expect(importPromptPresetTexts(raw)).toEqual({ added: 0, skipped: 2 })
+    expect(listPromptPresets()).toEqual([
+      before[0],
+      { ...newText, id: expect.any(Number), params: null, promptParts: null }
+    ])
+    expect(listPromptPresets()[1].id).not.toBe(id)
   })
 
   it('copies every field under a translated copy name and appends it to the list', () => {

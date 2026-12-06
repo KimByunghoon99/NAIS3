@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import { ChevronDown, Copy, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ChevronDown, Copy, Download, Pencil, Plus, Trash2, Upload } from 'lucide-react'
 import {
   normalizePresetParts,
   partsForApply,
@@ -9,6 +9,7 @@ import {
   splitPromptForPreset,
   usePromptPresetsStore
 } from '../stores/prompt-presets-store'
+import { toast } from '../stores/toast-store'
 import { useGenerationStore } from '../stores/generation-store'
 import { askConfirm, askText } from '../stores/dialog-store'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
@@ -84,6 +85,33 @@ export const PromptPresetBar = memo(function PromptPresetBar(): React.JSX.Elemen
       clearTimeout(syncTimer.current)
     }
   }, [activeId, loaded, hydrated])
+
+  const [transferring, setTransferring] = useState(false)
+
+  const transferTexts = async (action: 'import' | 'export'): Promise<void> => {
+    setTransferring(true)
+    try {
+      if (action === 'import') {
+        const result = await window.nais.invoke('promptPresets:importTexts', undefined)
+        if (result) {
+          await load()
+          toast(t('ui.importedPromptTexts', result.added, result.skipped), 'success')
+        }
+      } else {
+        clearTimeout(syncTimer.current)
+        await syncActivePromptPreset()
+        const result = await window.nais.invoke('promptPresets:exportTexts', undefined)
+        if (result.saved) toast(t('ui.exportComplete'), 'success')
+      }
+    } catch {
+      toast(
+        t(action === 'import' ? 'ui.importPromptTextsFailed' : 'ui.exportPromptTextsFailed'),
+        'error'
+      )
+    } finally {
+      setTransferring(false)
+    }
+  }
 
   const active = presets.find((p) => p.id === activeId)
 
@@ -193,6 +221,23 @@ export const PromptPresetBar = memo(function PromptPresetBar(): React.JSX.Elemen
           }}
         >
           <Plus size={14} /> {t('ui.newPreset')}
+        </button>
+        <div className="my-1 h-px bg-line" />
+        <button
+          type="button"
+          className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-surface-2 disabled:opacity-50"
+          disabled={!loaded || transferring}
+          onClick={() => void transferTexts('import')}
+        >
+          <Upload size={14} /> {t('ui.importPromptTexts')}
+        </button>
+        <button
+          type="button"
+          className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-surface-2 disabled:opacity-50"
+          disabled={!loaded || transferring || presets.length === 0}
+          onClick={() => void transferTexts('export')}
+        >
+          <Download size={14} /> {t('ui.exportPromptTexts')}
         </button>
       </PopoverContent>
     </Popover>

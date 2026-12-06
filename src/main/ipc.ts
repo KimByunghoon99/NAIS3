@@ -62,6 +62,7 @@ import {
 } from './fragments/repo'
 import { processWildcards, resetSequentialCounters } from './fragments/processor'
 import { freeBgRemovalFailureMessage } from '../shared/free-bg-removal'
+import { serializePresetTexts } from '../shared/custom/preset-bundle'
 import { removeComments } from '../shared/nai-presets'
 import {
   addNaiAccount,
@@ -137,6 +138,7 @@ import {
   exportZip
 } from './scenes/repo'
 import {
+  importPromptPresetTexts,
   listPromptPresets,
   createPromptPreset,
   updatePromptPreset,
@@ -424,6 +426,29 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
   })
   handle('chars:duplicate', ({ id }) => ({ id: duplicateCharacter(id) }))
   handle('frags:duplicate', ({ id }) => ({ id: duplicateFragment(id) }))
+
+  handle('promptPresets:importTexts', async () => {
+    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+    const result = await showOpenDialog(win, {
+      title: t('ui.importPromptTexts'),
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+      properties: ['openFile']
+    })
+    const path = result.filePaths[0]
+    if (result.canceled || !path) return null
+    return importPromptPresetTexts(readFileSync(path, 'utf8'))
+  })
+  handle('promptPresets:exportTexts', async () => {
+    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+    const result = await showSaveDialog(win, {
+      title: t('ui.exportPromptTexts'),
+      defaultPath: 'nais3-prompt-texts.json',
+      filters: [{ name: 'JSON', extensions: ['json'] }]
+    })
+    if (result.canceled || !result.filePath) return { saved: false }
+    writeFileSync(result.filePath, serializePresetTexts(listPromptPresets()))
+    return { saved: true }
+  })
 
   handle('promptPresets:list', () => ({ items: listPromptPresets() }))
   handle('promptPresets:create', ({ name, prompt, negativePrompt, params }) => ({

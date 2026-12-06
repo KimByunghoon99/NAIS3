@@ -1,6 +1,11 @@
 import type { NaisApi } from '../../../preload/index'
 import { preprocessRequest } from '../../../main/fragments/request'
 import { processWildcards, resetSequentialCounters } from '../../../main/fragments/processor'
+import {
+  parsePresetBundleJson,
+  selectNewPresetTexts,
+  serializePresetTexts
+} from '@shared/custom/preset-bundle'
 import { removeComments } from '@shared/nai-presets'
 import { modelCapabilities } from '@shared/nai-models'
 import { metadataFromPayloadJson } from '@shared/image-metadata'
@@ -958,6 +963,32 @@ async function dispatch(channel: string, rawRequest: unknown): Promise<unknown> 
 
   if (channel.startsWith('scenePresets:') || channel.startsWith('scenes:'))
     return scenesDispatch(channel, request)
+  if (channel === 'promptPresets:importTexts') {
+    const file = (await pickFiles('.json,application/json'))[0]
+    if (!file) return null
+    const bundle = parsePresetBundleJson(await file.text())
+    return mutateBrowserState((state) => {
+      const presets = selectNewPresetTexts(state.promptPresets, bundle)
+      for (const preset of presets) {
+        state.promptPresets.push({
+          ...preset,
+          id: nextBrowserId(state),
+          params: null,
+          promptParts: null
+        })
+      }
+      return { added: presets.length, skipped: bundle.presets.length - presets.length }
+    })
+  }
+  if (channel === 'promptPresets:exportTexts') {
+    const state = await readBrowserState()
+    download(
+      btoa(unescape(encodeURIComponent(serializePresetTexts(state.promptPresets)))),
+      'nais3-prompt-texts.json',
+      'application/json'
+    )
+    return { saved: true }
+  }
   if (channel.startsWith('promptPresets:')) return promptPresetsDispatch(channel, request)
   if (channel.startsWith('library:')) return libraryDispatch(channel, request)
 

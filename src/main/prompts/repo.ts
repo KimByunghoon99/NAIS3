@@ -1,4 +1,5 @@
 import { getDb } from '../db'
+import { parsePresetBundleJson, selectNewPresetTexts } from '../../shared/custom/preset-bundle'
 import { t } from '../i18n'
 import type { PresetParams, PromptParts, PromptPreset } from '../../shared/types'
 
@@ -44,6 +45,20 @@ export function createPromptPreset(
     )
     .run(name, prompt, negativePrompt, params ? JSON.stringify(params) : null, max.m + 1)
   return Number(info.lastInsertRowid)
+}
+
+export function importPromptPresetTexts(raw: string): { added: number; skipped: number } {
+  const bundle = parsePresetBundleJson(raw)
+  const db = getDb()
+  return db
+    .transaction(() => {
+      const presets = selectNewPresetTexts(listPromptPresets(), bundle)
+      for (const preset of presets) {
+        createPromptPreset(preset.name, preset.prompt, preset.negativePrompt)
+      }
+      return { added: presets.length, skipped: bundle.presets.length - presets.length }
+    })
+    .immediate()
 }
 
 /** 프리셋 복제 — 프롬프트·네거티브·파라미터·3분할 조각을 모두 복사해 목록 끝에 추가. 원본이 없으면 0 */

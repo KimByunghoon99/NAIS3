@@ -785,6 +785,8 @@ export interface IpcInvokeMap {
     req: { id: number; characterIds: number[] | null }
     res: void
   }
+  'promptPresets:importTexts': { req: void; res: { added: number; skipped: number } | null }
+  'promptPresets:exportTexts': { req: void; res: { saved: boolean } }
   'promptPresets:reorder': { req: { ids: number[] }; res: void }
   'promptPresets:list': { req: void; res: { items: PromptPreset[] } }
   'promptPresets:create': {
