@@ -997,6 +997,15 @@ async function dispatch(channel: string, rawRequest: unknown): Promise<unknown> 
     return undefined
   }
   if (channel === 'images:showInFolder') return undefined
+  if (channel === 'images:saveCover') {
+    if (request.format !== 'png' && request.format !== 'webp') throw new Error('Invalid cover format')
+    download(
+      String(request.base64).replace(/^data:[^,]+,/, ''),
+      String(request.defaultName),
+      `image/${request.format}`
+    )
+    return { saved: true }
+  }
   if (channel === 'images:saveLocal') {
     const base64 = String(request.base64)
     const filePath = await saveBrowserImage(

@@ -11,6 +11,7 @@ import {
 import type { IpcMainInvokeEvent, NativeImage } from 'electron'
 import { showOpenDialog, showSaveDialog } from './dialogs'
 import { applyZoom } from './zoom'
+import { validCoverSize } from '../shared/cover-layout'
 import { isComparisonBatch } from '../shared/artist-comparison'
 import type {
   IpcEventMap,
@@ -1021,6 +1022,29 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
     }
   })
 
+  handle('images:saveCover', async ({ base64, format, defaultName }) => {
+    if (format !== 'png' && format !== 'webp') throw new Error('Invalid cover format')
+    const data = Buffer.from(base64.replace(/^data:[^,]+,/, ''), 'base64')
+    const meta = await sharp(data, { limitInputPixels: 4096 * 4096 }).metadata()
+    if (meta.format !== format || !validCoverSize(meta.width, meta.height)) {
+      throw new Error('Invalid cover image')
+    }
+    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+    const result = await showSaveDialog(win, {
+      title: t('ui.coverSave'),
+      defaultPath: basename(defaultName),
+      filters: [{ name: format.toUpperCase(), extensions: [format] }]
+    })
+    if (result.canceled || !result.filePath) return { saved: false }
+    try {
+      writeFileSync(result.filePath, data, { flag: 'wx' })
+      return { saved: true }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST')
+        return { saved: false, conflict: true }
+      throw error
+    }
+  })
   handle('images:saveLocal', async ({ base64, kind }) => {
     try {
       const png = Buffer.from(base64.replace(/^data:[^,]+,/, ''), 'base64')

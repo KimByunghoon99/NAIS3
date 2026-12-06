@@ -1,4 +1,5 @@
 import type { BrowserState } from './browser-db'
+import { COVER_SIZES_SETTING } from '@shared/cover-layout'
 import { PROJECTS_SETTING, readProjectState } from '@shared/custom/project-bundle'
 import { normalizeFragmentPath } from '@shared/fragment-path'
 import type { FragmentSource } from '../../../main/fragments/processor'
@@ -26,7 +27,8 @@ const SETTING_KEYS = [
   'scene_casts',
   'prompt_split_enabled',
   'ui_language',
-  PROJECTS_SETTING
+  PROJECTS_SETTING,
+  COVER_SIZES_SETTING
 ]
 
 type Workspace = Pick<BrowserState, (typeof WORKSPACE_KEYS)[number] | 'settings'>

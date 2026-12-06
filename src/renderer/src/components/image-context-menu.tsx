@@ -12,6 +12,8 @@ import {
   Wand2
 } from 'lucide-react'
 import { toast } from '../stores/toast-store'
+import { useState } from 'react'
+import { CoverEditor } from './cover-editor'
 import { useT } from '../lib/i18n'
 import { openInDirector } from '../stores/director-store'
 import { setI2iSource, useGenerationStore } from '../stores/generation-store'
@@ -48,64 +50,71 @@ export function ImageContextMenu({
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useT()
+  const [coverOpen, setCoverOpen] = useState(false)
   const startInpaint = useGenerationStore((s) => s.startInpaintFromPath)
   const showMeta = useMetadataStore((s) => s.show)
   return (
-    <ContextMenu>
-      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-      <ContextMenuContent>
-        <RegenerateMenuItem filePath={filePath} />
-        <ContextMenuItem onSelect={() => void setI2iSource(filePath)}>
-          <ImageIcon size={13} className="text-hue-indigo" /> I2I
-        </ContextMenuItem>
-        <ContextMenuItem onSelect={() => void startInpaint(filePath)}>
-          <Layers size={13} className="text-hue-pink" /> {t('ui.inpaint')}
-        </ContextMenuItem>
-        <ContextMenuItem onSelect={() => void openInDirector(filePath)}>
-          <Wand2 size={13} className="text-hue-violet" /> {t('ui.openInDirectorTools')}
-        </ContextMenuItem>
-        <ContextMenuSeparator />
-        <ContextMenuItem onSelect={() => void showMeta({ filePath })}>
-          <FileText size={13} className="text-hue-sky" /> {t('ui.viewMetadata')}
-        </ContextMenuItem>
-        <ContextMenuItem
-          onSelect={async () => {
-            const { copied } = await window.nais.invoke('images:copy', { filePath })
-            if (copied) toast(t('ui.copiedToClipboard'), 'success')
-          }}
-        >
-          <Copy size={13} className="text-hue-teal" /> {t('ui.copyImage')}
-        </ContextMenuItem>
-        <ContextMenuItem onSelect={() => void window.nais.invoke('images:saveAs', { filePath })}>
-          <Download size={13} className="text-hue-emerald" /> {t('ui.saveAs')}
-        </ContextMenuItem>
-        <ContextMenuItem
-          onSelect={() => void window.nais.invoke('images:showInFolder', { filePath })}
-        >
-          <FolderOpen size={13} className="text-hue-amber" /> {t('ui.showInFileExplorer')}
-        </ContextMenuItem>
-        <ContextMenuSeparator />
-        {!hideLibraryAdd && (
-          <ContextMenuItem onSelect={() => void addToLibrary([filePath])}>
-            <Library size={13} className="text-hue-fuchsia" /> {t('ui.addToLibrary')}
+    <>
+      <ContextMenu>
+        <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+        <ContextMenuContent>
+          <RegenerateMenuItem filePath={filePath} />
+          <ContextMenuItem onSelect={() => void setI2iSource(filePath)}>
+            <ImageIcon size={13} className="text-hue-indigo" /> I2I
           </ContextMenuItem>
-        )}
-        <ContextMenuItem onSelect={() => void addImagesToRefs('vibe', [filePath])}>
-          <Sparkles size={13} className="text-hue-violet" /> {t('ui.addAsVibeReference')}
-        </ContextMenuItem>
-        <ContextMenuItem onSelect={() => void addImagesToRefs('charref', [filePath])}>
-          <ImageUp size={13} className="text-hue-sky" /> {t('ui.addAsCharacterReference')}
-        </ContextMenuItem>
-        {extra}
-        {onDelete && (
-          <>
-            <ContextMenuSeparator />
-            <ContextMenuItem danger onSelect={onDelete}>
-              <Trash2 size={13} /> {t('ui.delete')}
+          <ContextMenuItem onSelect={() => void startInpaint(filePath)}>
+            <Layers size={13} className="text-hue-pink" /> {t('ui.inpaint')}
+          </ContextMenuItem>
+          <ContextMenuItem onSelect={() => void openInDirector(filePath)}>
+            <Wand2 size={13} className="text-hue-violet" /> {t('ui.openInDirectorTools')}
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem onSelect={() => setCoverOpen(true)}>
+            <ImageIcon size={13} className="text-hue-indigo" /> {t('ui.coverEditor')}
+          </ContextMenuItem>
+          <ContextMenuItem onSelect={() => void showMeta({ filePath })}>
+            <FileText size={13} className="text-hue-sky" /> {t('ui.viewMetadata')}
+          </ContextMenuItem>
+          <ContextMenuItem
+            onSelect={async () => {
+              const { copied } = await window.nais.invoke('images:copy', { filePath })
+              if (copied) toast(t('ui.copiedToClipboard'), 'success')
+            }}
+          >
+            <Copy size={13} className="text-hue-teal" /> {t('ui.copyImage')}
+          </ContextMenuItem>
+          <ContextMenuItem onSelect={() => void window.nais.invoke('images:saveAs', { filePath })}>
+            <Download size={13} className="text-hue-emerald" /> {t('ui.saveAs')}
+          </ContextMenuItem>
+          <ContextMenuItem
+            onSelect={() => void window.nais.invoke('images:showInFolder', { filePath })}
+          >
+            <FolderOpen size={13} className="text-hue-amber" /> {t('ui.showInFileExplorer')}
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          {!hideLibraryAdd && (
+            <ContextMenuItem onSelect={() => void addToLibrary([filePath])}>
+              <Library size={13} className="text-hue-fuchsia" /> {t('ui.addToLibrary')}
             </ContextMenuItem>
-          </>
-        )}
-      </ContextMenuContent>
-    </ContextMenu>
+          )}
+          <ContextMenuItem onSelect={() => void addImagesToRefs('vibe', [filePath])}>
+            <Sparkles size={13} className="text-hue-violet" /> {t('ui.addAsVibeReference')}
+          </ContextMenuItem>
+          <ContextMenuItem onSelect={() => void addImagesToRefs('charref', [filePath])}>
+            <ImageUp size={13} className="text-hue-sky" /> {t('ui.addAsCharacterReference')}
+          </ContextMenuItem>
+          {extra}
+          {onDelete && (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuItem danger onSelect={onDelete}>
+                <Trash2 size={13} /> {t('ui.delete')}
+              </ContextMenuItem>
+            </>
+          )}
+        </ContextMenuContent>
+      </ContextMenu>
+      {coverOpen && <CoverEditor filePath={filePath} close={() => setCoverOpen(false)} />}
+    </>
   )
 }
