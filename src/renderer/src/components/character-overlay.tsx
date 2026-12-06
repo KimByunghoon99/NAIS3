@@ -41,6 +41,7 @@ import { askConfirm, askText } from '../stores/dialog-store'
 import { FolderListView } from './folder-list-view'
 import { CharacterPositionEditor, CharacterPositionPanel } from './character-position-editor'
 import { PromptEditor } from './prompt-editor'
+import { CharacterPromptEditor } from './character-prompt-editor'
 import { ContextMenuItem, ContextMenuSeparator } from './ui/context-menu'
 import { Button } from './ui/button'
 import { ToolbarIconButton, ToolbarIconGroup } from './ui/toolbar-icon-button'
@@ -398,14 +399,11 @@ export function CharacterOverlay(): React.JSX.Element {
           <Trash2 size={14} />
         </Button>
       </div>
-      {/* resize-y: 우하단 핸들로 세로 크기 조절. 초기 크기 상향 (F11) */}
-      <PromptEditor
-        className="h-40 max-h-[520px] min-h-20 resize-y bg-surface-2"
-        value={char.prompt}
-        tokenModel={model}
+      <CharacterPromptEditor
+        card={char}
+        model={model}
         tokenLimit={tokenLimit}
-        placeholder="girl, ..."
-        onValueChange={(v) => updateCard(char.id, { prompt: v })}
+        onChange={(patch) => updateCard(char.id, patch)}
       />
       {isMediumEffortModel(model) && (
         // 칸에 글자가 있으면 placeholder가 안 보이므로 안내를 항상 표시

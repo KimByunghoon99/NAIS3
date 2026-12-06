@@ -144,7 +144,7 @@ describe('existing workspace migration', () => {
         expect(
           after[table].find((value) => value[key] === row[key]),
           table
-        ).toEqual(row)
+        ).toEqual(table === 'character_prompts' ? { ...row, prompt_slots_json: null } : row)
     }
     expect(after.fragments).toHaveLength(8)
     expect(after.fragment_folders[1].name).toBe('Default (2)')

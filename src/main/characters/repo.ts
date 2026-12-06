@@ -8,6 +8,11 @@ import type {
   CharacterFolder,
   CharacterOrderEntry
 } from '../../shared/types'
+import {
+  mergeCharacterPromptSlots,
+  readCharacterPromptSlots,
+  resolveCharacterPromptPatch
+} from '../../shared/character-prompt-slots'
 import { getDb } from '../db'
 import { t } from '../i18n'
 
@@ -16,11 +21,22 @@ interface CharRow {
   name: string
   prompt: string
   negative_prompt: string
+  prompt_slots_json: string | null
   thumbnail: Buffer | null
   enabled: number
   center_x: number
   center_y: number
   folder_id: number | null
+}
+
+function storedSlots(row: CharRow) {
+  if (row.prompt_slots_json === null) return null
+  try {
+    const slots = readCharacterPromptSlots(JSON.parse(row.prompt_slots_json))
+    return slots && mergeCharacterPromptSlots(slots) === row.prompt ? slots : null
+  } catch {
+    return null
+  }
 }
 
 export function listCharacters(): { folders: CharacterFolder[]; items: CharacterCard[] } {
@@ -39,20 +55,24 @@ export function listCharacters(): { folders: CharacterFolder[]; items: Character
   const items = (
     db
       .prepare(
-        `SELECT id, name, prompt, negative_prompt, thumbnail, enabled, center_x, center_y, folder_id
+        `SELECT id, name, prompt, negative_prompt, prompt_slots_json, thumbnail, enabled, center_x, center_y, folder_id
          FROM character_prompts ORDER BY sort_order, id`
       )
       .all() as CharRow[]
-  ).map((r) => ({
-    id: r.id,
-    name: r.name,
-    prompt: r.prompt,
-    negativePrompt: r.negative_prompt,
-    thumbnail: r.thumbnail ? r.thumbnail.toString('base64') : '',
-    enabled: r.enabled === 1,
-    center: { x: r.center_x, y: r.center_y },
-    folderId: r.folder_id
-  }))
+  ).map((r) => {
+    const promptSlots = storedSlots(r)
+    return {
+      id: r.id,
+      name: r.name,
+      prompt: r.prompt,
+      ...(promptSlots ? { promptSlots } : {}),
+      negativePrompt: r.negative_prompt,
+      thumbnail: r.thumbnail ? r.thumbnail.toString('base64') : '',
+      enabled: r.enabled === 1,
+      center: { x: r.center_x, y: r.center_y },
+      folderId: r.folder_id
+    }
+  })
 
   return { folders, items }
 }
@@ -71,7 +91,8 @@ export function createCharacter(name: string, folderId: number | null): number {
   )
 }
 
-export function updateCharacter(id: number, patch: CharacterCardPatch): void {
+export function updateCharacter(id: number, input: CharacterCardPatch): void {
+  const patch = resolveCharacterPromptPatch(input)
   const sets: string[] = []
   const values: unknown[] = []
   if (patch.name !== undefined) {
@@ -81,6 +102,10 @@ export function updateCharacter(id: number, patch: CharacterCardPatch): void {
   if (patch.prompt !== undefined) {
     sets.push('prompt = ?')
     values.push(patch.prompt)
+  }
+  if (patch.promptSlots !== undefined) {
+    sets.push('prompt_slots_json = ?')
+    values.push(patch.promptSlots === null ? null : JSON.stringify(patch.promptSlots))
   }
   if (patch.negativePrompt !== undefined) {
     sets.push('negative_prompt = ?')
@@ -116,8 +141,8 @@ export function duplicateCharacter(id: number): number {
   const info = db
     .prepare(
       `INSERT INTO character_prompts
-         (name, prompt, negative_prompt, folder, thumbnail, settings_json, enabled, center_x, center_y, folder_id, sort_order)
-       SELECT name || ?, prompt, negative_prompt, folder, thumbnail, settings_json, 0, center_x, center_y, folder_id, ?
+         (name, prompt, negative_prompt, folder, thumbnail, settings_json, prompt_slots_json, enabled, center_x, center_y, folder_id, sort_order)
+       SELECT name || ?, prompt, negative_prompt, folder, thumbnail, settings_json, prompt_slots_json, 0, center_x, center_y, folder_id, ?
        FROM character_prompts WHERE id = ?`
     )
     .run(` ${t('ui.copy')}`, max + 1, id)

@@ -360,5 +360,10 @@ export const migrations: ((db: Database.Database) => void)[] = [
       CREATE INDEX idx_images_scene_favorite ON images(scene_id, favorite, id);
       CREATE INDEX idx_library_images_stack_order ON library_images(stack_id, sort_order, id);
     `)
+  },
+
+  // v21: Optional editable parts; the flattened prompt stays available to older exports.
+  (db) => {
+    db.exec('ALTER TABLE character_prompts ADD COLUMN prompt_slots_json TEXT')
   }
 ]

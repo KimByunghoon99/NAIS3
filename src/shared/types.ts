@@ -2,6 +2,7 @@
 // 규칙: 렌더러는 이 타입들로만 메인과 대화한다 (IPC 계약).
 
 import type { PromptRule, PromptRuleScope } from './custom/prompt-rules'
+import type { CharacterPromptSlots } from './character-prompt-slots'
 
 export interface CharacterPromptInput {
   prompt: string
@@ -207,6 +208,7 @@ export interface CharacterCard {
   id: number
   name: string
   prompt: string
+  promptSlots?: CharacterPromptSlots | null
   negativePrompt: string
   /** webp 썸네일 base64, 없으면 '' */
   thumbnail: string
@@ -238,7 +240,7 @@ export const FOLDER_COLORS = [
 ] as const
 
 export type CharacterCardPatch = Partial<
-  Pick<CharacterCard, 'name' | 'prompt' | 'negativePrompt' | 'enabled' | 'center'>
+  Pick<CharacterCard, 'name' | 'prompt' | 'promptSlots' | 'negativePrompt' | 'enabled' | 'center'>
 >
 
 /** 리스트 전체 순서 (폴더 행 + 카드 행). 카드의 폴더 소속은 이 순서에서 파생된다 */

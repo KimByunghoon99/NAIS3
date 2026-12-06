@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { CharacterCard, CharacterCardPatch, ListFolder } from '@shared/types'
+import { resolveCharacterPromptPatch } from '@shared/character-prompt-slots'
 import { planRandomCharacterActivation } from '@shared/random-character'
 import { canonicalize, moveRow, toOrderEntries } from '../lib/folder-list'
 import { t } from '../lib/i18n'
@@ -76,7 +77,8 @@ export const useCharactersStore = create<CharactersState>((set, get) => ({
     void window.nais.invoke('chars:reorder', { order: toOrderEntries(folders, next) })
   },
 
-  updateCard: (id, patch, maxCharacters = 6) => {
+  updateCard: (id, input, maxCharacters = 6) => {
+    const patch = resolveCharacterPromptPatch(input)
     if (patch.enabled === true) {
       const enabledCount = get().items.filter(
         (c) => c.enabled && c.prompt.trim() && c.id !== id

@@ -6,6 +6,11 @@ import {
   selectNewPresetTexts,
   serializePresetTexts
 } from '@shared/custom/preset-bundle'
+import {
+  mergeCharacterPromptSlots,
+  readCharacterPromptSlots,
+  resolveCharacterPromptPatch
+} from '@shared/character-prompt-slots'
 import { removeComments } from '@shared/nai-presets'
 import { modelCapabilities } from '@shared/nai-models'
 import { metadataFromPayloadJson } from '@shared/image-metadata'
@@ -28,6 +33,7 @@ import {
   findBrowserImage
 } from './browser-workspace'
 import type {
+  CharacterCardPatch,
   CharacterOrderEntry,
   CharacterPromptInput,
   FreeBgRemovalAttempt,
@@ -629,7 +635,15 @@ async function dispatch(channel: string, rawRequest: unknown): Promise<unknown> 
 
   if (channel === 'chars:list') {
     const state = await readBrowserState()
-    return { folders: state.characterFolders, items: state.characters }
+    return {
+      folders: state.characterFolders,
+      items: state.characters.map(({ promptSlots, ...item }) => {
+        const slots = readCharacterPromptSlots(promptSlots)
+        return slots && mergeCharacterPromptSlots(slots) === item.prompt
+          ? { ...item, promptSlots: slots }
+          : item
+      })
+    }
   }
   if (channel === 'chars:create') {
     const id = await mutateBrowserState((state) => {
@@ -651,7 +665,8 @@ async function dispatch(channel: string, rawRequest: unknown): Promise<unknown> 
   if (channel === 'chars:update') {
     await mutateBrowserState((state) => {
       const item = state.characters.find((candidate) => candidate.id === request.id)
-      if (item) Object.assign(item, request.patch)
+      if (item)
+        Object.assign(item, resolveCharacterPromptPatch(request.patch as CharacterCardPatch))
     })
     return undefined
   }
