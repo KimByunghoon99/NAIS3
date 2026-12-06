@@ -1,5 +1,10 @@
 import type { ImportedScene } from '@shared/scene-transfer'
-import { nextBrowserId, type BrowserScene, type BrowserState } from './browser-db'
+import {
+  nextBrowserId,
+  type BrowserImage,
+  type BrowserScene,
+  type BrowserState
+} from './browser-db'
 
 export function appendBrowserScenes(
   state: BrowserState,
@@ -24,4 +29,36 @@ export function appendBrowserScenes(
   }))
   state.scenes = [...state.scenes, ...items]
   return items
+}
+
+type GalleryImage = Pick<BrowserImage, 'id' | 'sceneId' | 'favorite' | 'thumbnail' | 'filePath'>
+
+/** Match the desktop scene list: a favorite cover ranks first, then the newest image. */
+export function refreshBrowserSceneGalleries(
+  scenes: readonly BrowserScene[],
+  images: readonly GalleryImage[]
+): BrowserScene[] {
+  const galleries = new Map<number, { count: number; cover: GalleryImage }>()
+  for (const image of images) {
+    if (image.sceneId === null) continue
+    const current = galleries.get(image.sceneId)
+    if (!current) {
+      galleries.set(image.sceneId, { count: 1, cover: image })
+      continue
+    }
+    current.count++
+    if (image.favorite === current.cover.favorite ? image.id > current.cover.id : image.favorite) {
+      current.cover = image
+    }
+  }
+  return scenes.map((scene) => {
+    const gallery = galleries.get(scene.id)
+    return {
+      ...scene,
+      imageCount: gallery?.count ?? 0,
+      hasFavorite: gallery?.cover.favorite ?? false,
+      thumbnail: gallery?.cover.thumbnail ?? '',
+      thumbnailPath: gallery?.cover.filePath ?? ''
+    }
+  })
 }

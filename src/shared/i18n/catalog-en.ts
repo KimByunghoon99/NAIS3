@@ -167,6 +167,9 @@ export const EN = {
   'ui.addScene': 'Add scene',
   'ui.addASceneToSaveItsPromptAndResolutionQueueItWithThenGenerateWithf7ce9b6':
     'Add a scene to save its prompt and resolution, queue it with +, then generate with the button on the left.',
+  'ui.selectScenesWithoutImages': 'Select scenes without images',
+  'ui.selectScenesWithoutFavorites': 'Select scenes without favorites',
+  'ui.sceneProgressSummary': 'Scenes with images: {0}/{1} · With favorites: {2}/{1} · Images: {3}',
   'ui.valueSelected': '{0} selected',
   'ui.selectAll': 'Select all',
   'ui.clear': 'Clear',

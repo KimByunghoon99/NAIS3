@@ -163,6 +163,9 @@ export const ZH_CN = {
   'ui.addScene': '添加场景',
   'ui.addASceneToSaveItsPromptAndResolutionQueueItWithThenGenerateWithf7ce9b6':
     '添加场景以保存提示词和分辨率，用 + 预约后点击左侧生成按钮即可生成。',
+  'ui.selectScenesWithoutImages': '选择无图像的场景',
+  'ui.selectScenesWithoutFavorites': '选择无收藏的场景',
+  'ui.sceneProgressSummary': '有图像的场景：{0}/{1} · 有收藏：{2}/{1} · 图像：{3} 张',
   'ui.valueSelected': '已选 {0} 个',
   'ui.selectAll': '全选',
   'ui.clear': '清除',

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { applySceneRequest } from '@shared/scene-request'
+import { isSceneIncomplete, type SceneProgressFilter } from '@shared/scene-progress'
 import { toast } from './toast-store'
 import { recordNav } from '../lib/nav-history'
 import type { GenerationRequest, Scene, SceneCast, SceneImage, ScenePreset } from '@shared/types'
@@ -49,6 +50,7 @@ interface ScenesState {
   /** 쉬프트 클릭 — 마지막 클릭 씬과 이 씬 사이(양끝 포함)를 모두 선택 */
   rangeSelect: (id: number) => void
   selectAll: () => void
+  selectIncomplete: (filter: SceneProgressFilter) => void
   clearSelection: () => void
 
   create: (name: string) => Promise<void>
@@ -249,6 +251,13 @@ export const useScenesStore = create<ScenesState>((set, get) => ({
     set({ selection: next })
   },
   selectAll: () => set({ selection: new Set(get().scenes.map((s) => s.id)) }),
+  selectIncomplete: (filter) => {
+    selectionAnchor = null
+    const ids = get()
+      .scenes.filter((scene) => isSceneIncomplete(scene, filter))
+      .map((s) => s.id)
+    set({ selection: new Set(ids) })
+  },
   clearSelection: () => set({ selection: new Set() }),
 
   create: async (name) => {
@@ -385,6 +394,7 @@ export const useScenesStore = create<ScenesState>((set, get) => ({
   },
   bulkClearFavorites: async () => {
     await window.nais.invoke('scenes:bulkClearFavorites', { ids: [...get().selection] })
+    await get().load()
   },
   bulkClearImages: async () => {
     await window.nais.invoke('scenes:bulkClearImages', { ids: [...get().selection] })
@@ -446,6 +456,7 @@ export const useScenesStore = create<ScenesState>((set, get) => ({
     if (target && gen.viewingFilePath === target.filePath) gen.view(null)
     // 씬 상세의 명시적 삭제 — 파일까지 삭제 (히스토리 삭제와 달리)
     await window.nais.invoke('images:delete', { id: imageId, deleteFile: true })
+    await get().load()
     void gen.refreshHistory()
   },
   setFavoritesOnly: (v) => {

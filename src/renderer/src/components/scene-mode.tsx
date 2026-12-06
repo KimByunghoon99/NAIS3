@@ -34,6 +34,7 @@ import { arrayMove, rectSortingStrategy, SortableContext, useSortable } from '@d
 import { AnimatePresence, motion } from 'motion/react'
 import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Scene, SceneCast } from '@shared/types'
+import { summarizeSceneProgress } from '@shared/scene-progress'
 import { RESOLUTIONS, imageUrl, thumbnailFallback } from '../lib/constants'
 import { useT } from '../lib/i18n'
 import { useGenerationStore } from '../stores/generation-store'
@@ -352,6 +353,8 @@ function SceneGrid(): React.JSX.Element {
   const reorder = useScenesStore((s) => s.reorder)
   const t = useT()
 
+  const progress = summarizeSceneProgress(scenes)
+
   // 스크롤 위치 복원 — 마운트 직후 + 씬 목록이 늦게 로드된 경우 한 번 더
   const scrollRef = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -493,6 +496,18 @@ function SceneGrid(): React.JSX.Element {
         </div>
       </div>
 
+      {progress.total > 0 && (
+        <div className="border-b border-line px-3 py-1 text-[12px] text-muted">
+          {t(
+            'ui.sceneProgressSummary',
+            progress.generated,
+            progress.total,
+            progress.selected,
+            progress.images
+          )}
+        </div>
+      )}
+
       <AnimatePresence initial={false}>
         {editMode && (
           <motion.div
@@ -592,6 +607,7 @@ function BulkBar(): React.JSX.Element {
   const presets = useScenesStore((s) => s.presets)
   const activePresetId = useScenesStore((s) => s.activePresetId)
   const selectAll = useScenesStore((s) => s.selectAll)
+  const selectIncomplete = useScenesStore((s) => s.selectIncomplete)
   const clearSelection = useScenesStore((s) => s.clearSelection)
   const bulkMove = useScenesStore((s) => s.bulkMove)
   const bulkDelete = useScenesStore((s) => s.bulkDelete)
@@ -623,6 +639,12 @@ function BulkBar(): React.JSX.Element {
       <span className="font-medium text-ink">{t('ui.valueSelected', n)}</span>
       <Button size="sm" variant="ghost" onClick={selectAll}>
         {t('ui.selectAll')}
+      </Button>
+      <Button size="sm" variant="ghost" onClick={() => selectIncomplete('missingImages')}>
+        {t('ui.selectScenesWithoutImages')}
+      </Button>
+      <Button size="sm" variant="ghost" onClick={() => selectIncomplete('missingFavorite')}>
+        {t('ui.selectScenesWithoutFavorites')}
       </Button>
       <Button size="sm" variant="ghost" onClick={clearSelection} disabled={disabled}>
         {t('ui.clear')}

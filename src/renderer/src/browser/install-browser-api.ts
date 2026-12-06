@@ -49,7 +49,7 @@ import {
   type BrowserState
 } from './browser-db'
 import { browserSearchFacets, filterBrowserImages, filterBrowserLibrary } from './browser-search'
-import { appendBrowserScenes } from './browser-scenes'
+import { appendBrowserScenes, refreshBrowserSceneGalleries } from './browser-scenes'
 import { parseSceneImport, serializeScenes } from '@shared/scene-transfer'
 
 const listeners = new Map<keyof IpcEventMap, Set<(payload: unknown) => void>>()
@@ -1396,13 +1396,18 @@ async function mutateScenes(channel: string, request: Record<string, unknown>): 
     }
     if (channel === 'scenes:list')
       return {
-        items: state.scenes
-          .filter((scene) => scene.presetId === request.presetId)
-          .map(withThumbnailUrl)
+        items: refreshBrowserSceneGalleries(
+          state.scenes.filter((scene) => scene.presetId === request.presetId),
+          state.images
+        ).map(withThumbnailUrl)
       }
     if (channel === 'scenes:get') {
       const scene = state.scenes.find((item) => item.id === request.id)
-      return { scene: scene ? withThumbnailUrl(scene) : null }
+      return {
+        scene: scene
+          ? withThumbnailUrl(refreshBrowserSceneGalleries([scene], state.images)[0])
+          : null
+      }
     }
     if (channel === 'scenes:create') {
       const preset = state.scenePresets.find((item) => item.id === request.presetId)

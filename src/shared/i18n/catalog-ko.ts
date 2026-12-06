@@ -165,6 +165,9 @@ export const KO = {
   'ui.addScene': '씬 추가',
   'ui.addASceneToSaveItsPromptAndResolutionQueueItWithThenGenerateWithf7ce9b6':
     '씬을 추가해 프롬프트와 해상도를 저장하고, +로 예약한 뒤 좌측 생성 버튼으로 뽑으세요.',
+  'ui.selectScenesWithoutImages': '이미지 없음 선택',
+  'ui.selectScenesWithoutFavorites': '즐겨찾기 없음 선택',
+  'ui.sceneProgressSummary': '생성된 씬 {0}/{1} · 즐겨찾기 있는 씬 {2}/{1} · 이미지 {3}장',
   'ui.valueSelected': '{0}개 선택',
   'ui.selectAll': '전체 선택',
   'ui.clear': '해제',
