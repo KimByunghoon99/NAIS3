@@ -1,4 +1,4 @@
-import { smoothBinaryMask, type MaskFill } from '@shared/mask-copy'
+import { forEachMaskFringe, smoothBinaryMask, type MaskFill } from '@shared/mask-copy'
 import type { MessageId } from '@shared/i18n'
 import {
   Check,
@@ -33,7 +33,7 @@ import { Button } from './ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { Slider } from './ui/slider'
 import { Switch } from './ui/switch'
-import { useImageViewport } from '../lib/image-viewport'
+import { useImageViewport, type SharedImageView } from '../lib/image-viewport'
 import { ZoomControls } from './image-viewport'
 import { MaskToolbar } from './mask-toolbar'
 
@@ -76,6 +76,7 @@ export function MaskWorkspace({
   assistedMaskBase64,
   suggestedMaskBase64,
   previewFill,
+  sharedView,
   labeledActions = false,
   onConfirm,
   onCancel,
@@ -90,6 +91,7 @@ export function MaskWorkspace({
   assistedMaskBase64?: string
   suggestedMaskBase64?: string
   previewFill?: MaskFill
+  sharedView?: SharedImageView
   labeledActions?: boolean
   onConfirm: (maskBase64: string) => void
   onCancel?: () => void
@@ -109,7 +111,7 @@ export function MaskWorkspace({
     movePan,
     endPan,
     panning
-  } = useImageViewport(width, height, 24, true)
+  } = useImageViewport(width, height, 24, true, sharedView)
   const dataCanvas = useRef<HTMLCanvasElement | null>(null)
   const maskCanvasRef = useRef<HTMLCanvasElement>(null)
   const cursorCanvasRef = useRef<HTMLCanvasElement>(null)
@@ -184,6 +186,15 @@ export function MaskWorkspace({
         dst[i + 2] = edge ? 220 : blue
         dst[i + 3] = edge ? 255 : patterned ? 255 : 62
       }
+    }
+    if (presentationColor) {
+      forEachMaskFringe(width, height, (index) => src[index * 4 + 3] > 20, (index, opacity) => {
+        const i = index * 4
+        dst[i] = red
+        dst[i + 1] = green
+        dst[i + 2] = blue
+        dst[i + 3] = Math.round(opacity * 255)
+      })
     }
     ctx.putImageData(output, 0, 0)
   }, [

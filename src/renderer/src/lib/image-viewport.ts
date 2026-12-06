@@ -5,6 +5,8 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type Dispatch,
+  type SetStateAction,
   type PointerEvent as ReactPointerEvent
 } from 'react'
 import { zoomAroundPoint, type Point } from './mask-geometry'
@@ -12,17 +14,21 @@ import { zoomAroundPoint, type Point } from './mask-geometry'
 const MIN_ZOOM = 1
 const MAX_ZOOM = 16
 
-interface ViewTransform {
+export interface ViewTransform {
   key: string
   zoom: number
+  /** Pan in source-image coordinates to keep the same region centered across layouts. */
   pan: Point
 }
+
+export type SharedImageView = [ViewTransform | null, Dispatch<SetStateAction<ViewTransform | null>>]
 
 export function useImageViewport(
   width: number,
   height: number,
   padding = 16,
-  reserveSpaceForPan = false
+  reserveSpaceForPan = false,
+  sharedView?: SharedImageView
 ): {
   viewportRef: React.RefObject<HTMLDivElement | null>
   frameStyle: CSSProperties
@@ -38,15 +44,11 @@ export function useImageViewport(
   const imageKey = `${width}x${height}`
   const viewportRef = useRef<HTMLDivElement>(null)
   const [viewportSize, setViewportSize] = useState({ width: 1, height: 1 })
-  const [storedTransform, setStoredTransform] = useState<ViewTransform>({
-    key: imageKey,
-    zoom: 1,
-    pan: { x: 0, y: 0 }
-  })
-  const transform =
-    storedTransform.key === imageKey
-      ? storedTransform
-      : { key: imageKey, zoom: 1, pan: { x: 0, y: 0 } }
+  const localView = useState<ViewTransform | null>(null)
+  const [storedTransform, setStoredTransform] = sharedView ?? localView
+  const transform = storedTransform?.key === imageKey
+    ? storedTransform
+    : { key: imageKey, zoom: 1, pan: { x: 0, y: 0 } }
   const [panning, setPanning] = useState(false)
   const panStart = useRef<{ pointer: Point; pan: Point; pointerId: number } | null>(null)
   const spaceHeld = useRef(false)
@@ -99,6 +101,8 @@ export function useImageViewport(
   )
   const frameWidth = Math.max(1, Math.round(width * fitScale))
   const frameHeight = Math.max(1, Math.round(height * fitScale))
+  const scaleX = frameWidth / Math.max(1, width)
+  const scaleY = frameHeight / Math.max(1, height)
 
   const setZoomCentered = useCallback(
     (next: number): void => {
@@ -109,12 +113,12 @@ export function useImageViewport(
         pan: zoom === 1 ? { x: 0, y: 0 } : transform.pan
       })
     },
-    [imageKey, transform.pan]
+    [imageKey, transform.pan, setStoredTransform]
   )
 
   const resetView = useCallback((): void => {
     setStoredTransform({ key: imageKey, zoom: 1, pan: { x: 0, y: 0 } })
-  }, [imageKey])
+  }, [imageKey, setStoredTransform])
 
   // React's wheel listener is passive; a native listener must cancel browser zoom/scroll.
   useEffect(() => {
@@ -124,12 +128,12 @@ export function useImageViewport(
       event.preventDefault()
       const rect = viewport.getBoundingClientRect()
       const pointer = {
-        x: event.clientX - rect.left - rect.width / 2,
-        y: event.clientY - rect.top - rect.height / 2
+        x: (event.clientX - rect.left - rect.width / 2) / scaleX,
+        y: (event.clientY - rect.top - rect.height / 2) / scaleY
       }
       setStoredTransform((current) => {
         const previous =
-          current.key === imageKey ? current : { key: imageKey, zoom: 1, pan: { x: 0, y: 0 } }
+          current?.key === imageKey ? current : { key: imageKey, zoom: 1, pan: { x: 0, y: 0 } }
         const next = Math.min(
           MAX_ZOOM,
           Math.max(MIN_ZOOM, previous.zoom * Math.exp(-event.deltaY * 0.0015))
@@ -143,7 +147,7 @@ export function useImageViewport(
     }
     viewport.addEventListener('wheel', onWheel, { passive: false })
     return () => viewport.removeEventListener('wheel', onWheel)
-  }, [imageKey])
+  }, [imageKey, scaleX, scaleY, setStoredTransform])
 
   function beginPan(event: ReactPointerEvent, allowPrimary = false): boolean {
     if (event.button !== 1 && !(event.button === 0 && (allowPrimary || spaceHeld.current)))
@@ -166,8 +170,8 @@ export function useImageViewport(
       key: imageKey,
       zoom: transform.zoom,
       pan: {
-        x: start.pan.x + event.clientX - start.pointer.x,
-        y: start.pan.y + event.clientY - start.pointer.y
+        x: start.pan.x + (event.clientX - start.pointer.x) / scaleX,
+        y: start.pan.y + (event.clientY - start.pointer.y) / scaleY
       }
     })
     return true
@@ -186,7 +190,7 @@ export function useImageViewport(
       height: frameHeight,
       left: `calc(50% - ${frameWidth / 2}px)`,
       top: `calc(50% - ${frameHeight / 2}px)`,
-      transform: `translate3d(${transform.pan.x}px, ${transform.pan.y}px, 0) scale(${transform.zoom})`,
+      transform: `translate3d(${transform.pan.x * scaleX}px, ${transform.pan.y * scaleY}px, 0) scale(${transform.zoom})`,
       transformOrigin: 'center center'
     },
     zoomLabel: `${Math.round(transform.zoom * 100)}%`,

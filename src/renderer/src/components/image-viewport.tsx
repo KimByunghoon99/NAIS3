@@ -1,7 +1,7 @@
 import { Maximize2, Minus, Plus } from 'lucide-react'
 import { cn } from '../lib/utils'
 import { useT } from '../lib/i18n'
-import { useImageViewport } from '../lib/image-viewport'
+import { useImageViewport, type SharedImageView } from '../lib/image-viewport'
 import { Button } from './ui/button'
 
 export function ZoomControls({
@@ -71,6 +71,7 @@ export function ZoomableImageStage({
   children,
   frame,
   dragToPan = false,
+  sharedView,
   className
 }: {
   src?: string
@@ -79,6 +80,7 @@ export function ZoomableImageStage({
   children?: React.ReactNode
   frame?: React.ReactNode
   dragToPan?: boolean
+  sharedView?: SharedImageView
   className?: string
 }): React.JSX.Element {
   const {
@@ -92,7 +94,7 @@ export function ZoomableImageStage({
     movePan,
     endPan,
     panning
-  } = useImageViewport(width, height, 16, dragToPan)
+  } = useImageViewport(width, height, 16, dragToPan, sharedView)
   return (
     <div
       ref={viewportRef}

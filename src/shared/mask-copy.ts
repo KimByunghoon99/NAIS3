@@ -41,7 +41,65 @@ export function readMaskDraft(raw: string | null): MaskDraft | null {
   return { maskBase64: item.maskBase64, fill: item.fill, ...(layers?.length ? { layers } : {}) }
 }
 
-/** Only opaque white-mask pixels receive the opaque cover color. The source is never modified. */
+const EDGE_KERNEL = [1, 6, 15, 20, 15, 6, 1] as const
+const EDGE_RADIUS = 3
+const EDGE_WEIGHT = 64 * 64
+
+/** Visit only pixels just outside the original mask, with a smooth opacity falloff. */
+export function forEachMaskFringe(
+  width: number,
+  height: number,
+  isCovered: (index: number) => boolean,
+  visit: (index: number, opacity: number) => void
+): void {
+  let left = width
+  let top = height
+  let right = -1
+  let bottom = -1
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (!isCovered(y * width + x)) continue
+      left = Math.min(left, x)
+      top = Math.min(top, y)
+      right = Math.max(right, x)
+      bottom = Math.max(bottom, y)
+    }
+  }
+  if (right < 0) return
+  const minX = Math.max(0, left - EDGE_RADIUS)
+  const maxX = Math.min(width - 1, right + EDGE_RADIUS)
+  const minY = Math.max(0, top - EDGE_RADIUS)
+  const maxY = Math.min(height - 1, bottom + EDGE_RADIUS)
+  const span = maxX - minX + 1
+  const horizontal = new Uint8Array(span * (maxY - minY + 1))
+
+  for (let y = top; y <= bottom; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      let sum = 0
+      for (let offset = -EDGE_RADIUS; offset <= EDGE_RADIUS; offset++) {
+        const column = x + offset
+        if (column >= left && column <= right && isCovered(y * width + column))
+          sum += EDGE_KERNEL[offset + EDGE_RADIUS]
+      }
+      horizontal[(y - minY) * span + x - minX] = sum
+    }
+  }
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      const index = y * width + x
+      if (isCovered(index)) continue
+      let sum = 0
+      for (let offset = -EDGE_RADIUS; offset <= EDGE_RADIUS; offset++) {
+        const row = y + offset
+        if (row >= top && row <= bottom)
+          sum += EDGE_KERNEL[offset + EDGE_RADIUS] * horizontal[(row - minY) * span + x - minX]
+      }
+      if (sum) visit(index, sum / EDGE_WEIGHT)
+    }
+  }
+}
+
+/** Apply opaque fill inside the binary mask and optional soft coverage along its exterior. */
 export function applyBinaryMask(
   source: Uint8ClampedArray,
   mask: Uint8ClampedArray,
@@ -60,48 +118,23 @@ export function applyBinaryMask(
   const paint = (pixel: number): boolean => mask[pixel * 4] >= 128 && mask[pixel * 4 + 3] >= 128
   const value = fill === 'white' ? 255 : 0
   let covered = 0
-  let minX = Infinity,
-    minY = Infinity,
-    maxX = -1,
-    maxY = -1
   for (let index = 0; index < count; index++) {
     if (!paint(index)) continue
     const i = index * 4
     pixels[i] = pixels[i + 1] = pixels[i + 2] = value
     pixels[i + 3] = 255
     covered++
-    if (!antialiasWidth) continue
-    const x = index % antialiasWidth
-    const y = Math.floor(index / antialiasWidth)
-    minX = Math.min(minX, x)
-    minY = Math.min(minY, y)
-    maxX = Math.max(maxX, x)
-    maxY = Math.max(maxY, y)
   }
 
   if (antialiasWidth && covered && covered < count) {
-    const width = antialiasWidth
-    const height = count / width
-    for (let y = Math.max(0, minY - 1); y <= Math.min(height - 1, maxY + 1); y++) {
-      for (let x = Math.max(0, minX - 1); x <= Math.min(width - 1, maxX + 1); x++) {
-        const index = y * width + x
-        if (paint(index)) continue
-        let weight = 0
-        for (let row = Math.max(0, y - 1); row <= Math.min(height - 1, y + 1); row++) {
-          for (let col = Math.max(0, x - 1); col <= Math.min(width - 1, x + 1); col++) {
-            if (paint(row * width + col)) weight += row === y || col === x ? 2 : 1
-          }
-        }
-        if (!weight) continue
-        const i = index * 4
-        const edge = weight / 18
-        const old = (source[i + 3] / 255) * (1 - edge)
-        const opacity = edge + old
-        for (let channel = 0; channel < 3; channel++)
-          pixels[i + channel] = (value * edge + source[i + channel] * old) / opacity
-        pixels[i + 3] = opacity * 255
-      }
-    }
+    forEachMaskFringe(antialiasWidth, count / antialiasWidth, paint, (index, edge) => {
+      const i = index * 4
+      const old = (source[i + 3] / 255) * (1 - edge)
+      const opacity = edge + old
+      for (let channel = 0; channel < 3; channel++)
+        pixels[i + channel] = (value * edge + source[i + channel] * old) / opacity
+      pixels[i + 3] = opacity * 255
+    })
   }
   return { pixels, covered }
 }

@@ -10,7 +10,7 @@ import {
   type RegionPreference
 } from '@shared/region-preferences'
 import { Button } from './ui/button'
-import { useImageViewport } from '../lib/image-viewport'
+import { useImageViewport, type SharedImageView } from '../lib/image-viewport'
 import { ZoomControls } from './image-viewport'
 
 import {
@@ -27,17 +27,19 @@ export function RegionAssist({
   base64,
   width,
   height,
+  sharedView,
   cancel,
   apply
 }: {
   base64: string
   width: number
   height: number
+  sharedView?: SharedImageView
   cancel: () => void
   apply: (mask: RegionMask) => void
 }): React.JSX.Element {
   const t = useT()
-  const viewport = useImageViewport(width, height, 16, true)
+  const viewport = useImageViewport(width, height, 16, true, sharedView)
   const client = useRef<ReturnType<typeof createRegionClient> | null>(null)
   const live = useRef(false)
   const overlay = useRef<HTMLCanvasElement>(null)

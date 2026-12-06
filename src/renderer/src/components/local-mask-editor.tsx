@@ -8,6 +8,7 @@ import {
   renderProductionCopy,
   type MaskSource
 } from '../lib/local-mask-files'
+import type { ViewTransform } from '../lib/image-viewport'
 import { useT } from '../lib/i18n'
 import { toast } from '../stores/toast-store'
 import { askConfirm, askText } from '../stores/dialog-store'
@@ -27,6 +28,7 @@ export function LocalMaskEditor({
 }): React.JSX.Element {
   const t = useT()
   const [source, setSource] = useState<MaskSource | null>(null)
+  const sharedView = useState<ViewTransform | null>(null)
   const [draft, setDraft] = useState<MaskDraft | null>(null)
   const [format, setFormat] = useState<'png' | 'webp'>('webp')
   const [fill, setFill] = useState<MaskFill>('white')
@@ -295,6 +297,7 @@ export function LocalMaskEditor({
             base64={source.base64}
             width={source.width}
             height={source.height}
+            sharedView={sharedView}
             cancel={() => setAssisting(false)}
             apply={(region) => void mergeRegion(region)}
           />
@@ -308,6 +311,7 @@ export function LocalMaskEditor({
             assistedMaskBase64={assistedMask}
             suggestedMaskBase64={suggestedMaskBase64}
             previewFill={fill}
+            sharedView={sharedView}
             labeledActions
             onAssist={
               window.nais.runtime === 'browser'
@@ -338,6 +342,7 @@ export function LocalMaskEditor({
                 width={source.width}
                 height={source.height}
                 dragToPan
+                sharedView={sharedView}
                 frame={
                   <>
                     {showOriginal && (

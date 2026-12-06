@@ -62,3 +62,22 @@ it('uses a wider curve adjustment to round steps in the contour and remove thin 
   expect(strong[alpha(66, 14)]).toBe(0)
   expect(strong[alpha(32, 29)]).toBe(0)
 })
+
+it('smooths three outside pixels with falling opacity and preserves opaque fill inside', () => {
+  const width = 12
+  const height = 9
+  const source = new Uint8ClampedArray(width * height * 4).fill(255)
+  const mask = new Uint8ClampedArray(source.length)
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < 5; x++) mask.set([255, 255, 255, 255], (y * width + x) * 4)
+  const { pixels, covered } = applyBinaryMask(source, mask, 'black', width)
+  const row = 4 * width * 4
+  expect([...pixels.slice(row + 16, row + 20)]).toEqual([0, 0, 0, 255])
+  const bands = [5, 6, 7, 8].map((x) => pixels[row + x * 4])
+  expect(bands[0]).toBeGreaterThan(0)
+  expect(bands[0]).toBeLessThan(bands[1])
+  expect(bands[1]).toBeLessThan(bands[2])
+  expect(bands[2]).toBeLessThan(bands[3])
+  expect(bands[3]).toBe(255)
+  expect(covered).toBe(5 * height)
+})
