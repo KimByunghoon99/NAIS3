@@ -378,6 +378,11 @@ export interface ScenePreset {
 }
 
 /** 프리셋에 함께 저장되는 생성 파라미터 (시드·캐릭터는 제외) */
+export interface ArtistProfileReferenceIds {
+  vibeIds: number[]
+  charRefIds: number[]
+}
+
 export type PresetParams = Partial<
   Pick<
     GenerationRequest,
@@ -393,7 +398,7 @@ export type PresetParams = Partial<
     | 'qualityToggle'
     | 'ucPreset'
   >
->
+> & { artistProfile?: { references?: ArtistProfileReferenceIds } }
 
 /** 프롬프트 프리셋 (기본 프롬프트+네거티브+파라미터 저장) */
 export interface PromptPreset {

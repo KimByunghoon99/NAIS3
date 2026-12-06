@@ -83,13 +83,25 @@ export function PromptPanel(): React.JSX.Element {
   const setFragOverlayOpen = useFragmentsStore((s) => s.setOverlayOpen)
   const vibeOverlayOpen = useVibesStore((s) => s.overlayOpen)
   const setVibeOverlayOpen = useVibesStore((s) => s.setOverlayOpen)
-  const enabledVibes = useVibesStore((s) => s.items.filter((v) => v.enabled).length)
+  const profileVibeIds = useGenerationStore((s) => s.request.vibeIds)
+  const profileRefIds = useGenerationStore((s) => s.request.charRefIds)
+  const enabledVibes = useVibesStore(
+    (s) =>
+      s.items.filter((v) => (profileVibeIds ? profileVibeIds.includes(v.id) : v.enabled)).length
+  )
   const unencodedVibes = useVibesStore(
-    (s) => s.items.filter((v) => v.enabled && !v.encodedModels?.includes(model)).length
+    (s) =>
+      s.items.filter(
+        (v) =>
+          (profileVibeIds ? profileVibeIds.includes(v.id) : v.enabled) &&
+          !v.encodedModels?.includes(model)
+      ).length
   )
   const crefOverlayOpen = useCharRefsStore((s) => s.overlayOpen)
   const setCrefOpen = useCharRefsStore((s) => s.setOverlayOpen)
-  const enabledCrefs = useCharRefsStore((s) => s.items.filter((c) => c.enabled).length)
+  const enabledCrefs = useCharRefsStore(
+    (s) => s.items.filter((c) => (profileRefIds ? profileRefIds.includes(c.id) : c.enabled)).length
+  )
   const source = useGenerationStore((s) => s.source)
   const opusUsage = useGenerationStore((s) => s.opusUsage)
   const capabilities = modelCapabilities(model)
@@ -98,7 +110,9 @@ export function PromptPanel(): React.JSX.Element {
   // 실제로 보낼 레퍼런스만 (Outfit 미지원 모델의 Outfit, V5 인페인트는 제외 — 각 5 Anlas)
   const sentCrefs = useCharRefsStore((s) =>
     sentReferenceCount(
-      s.items.filter((c) => c.enabled).map((c) => c.refType),
+      s.items
+        .filter((c) => (profileRefIds ? profileRefIds.includes(c.id) : c.enabled))
+        .map((c) => c.refType),
       estimateModel,
       Boolean(source?.maskBase64)
     )

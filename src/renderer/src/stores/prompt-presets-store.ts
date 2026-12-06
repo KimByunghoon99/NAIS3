@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { GenerationRequest, PresetParams, PromptParts, PromptPreset } from '@shared/types'
-import { generationDefaultsForModel } from '@shared/nai-models'
+import { generationDefaultsForModel, modelCapabilities } from '@shared/nai-models'
 import { DEFAULT_REQUEST, mergePromptParts, useGenerationStore } from './generation-store'
 import { t } from '../lib/i18n'
 
@@ -31,8 +31,9 @@ export function presetParamsForApply(
   currentModel: string
 ): PresetParams {
   const model = params?.model ?? currentModel
+  const { artistProfile: _artistProfile, ...generationParams } = params ?? {}
   const stored = Object.fromEntries(
-    Object.entries(params ?? {}).filter(([, v]) => v !== undefined)
+    Object.entries(generationParams).filter(([, v]) => v !== undefined)
   ) as PresetParams
   return {
     ...pickPresetParams({ ...DEFAULT_REQUEST, model, ...generationDefaultsForModel(model) }),
@@ -87,6 +88,28 @@ export function splitPromptForPreset(prompt: string): PromptParts {
 export function partsForApply(p: Pick<PromptPreset, 'prompt' | 'promptParts'>): PromptParts {
   if (p.promptParts && mergePromptParts(p.promptParts) === p.prompt) return p.promptParts
   return splitPromptForPreset(p.prompt)
+}
+
+export function applyPromptPreset(id: number): boolean {
+  const presets = usePromptPresetsStore.getState()
+  const preset = presets.presets.find((item) => item.id === id)
+  if (!preset) return false
+  const generation = useGenerationStore.getState()
+  const parameters = presetParamsForApply(preset.params, generation.request.model)
+  const capabilities = modelCapabilities(parameters.model ?? generation.request.model)
+  const refs = preset.params?.artistProfile?.references
+  const ids = (value: unknown): number[] | undefined =>
+    Array.isArray(value) ? value.filter((id) => Number.isSafeInteger(id) && id > 0) : undefined
+  presets.setActive(id)
+  generation.patchRequest({
+    prompt: preset.prompt,
+    promptParts: partsForApply(preset),
+    negativePrompt: preset.negativePrompt,
+    ...parameters,
+    vibeIds: capabilities.vibes ? ids(refs?.vibeIds) : undefined,
+    charRefIds: capabilities.characterReferences ? ids(refs?.charRefIds) : undefined
+  })
+  return true
 }
 
 interface PromptPresetsState {
@@ -166,22 +189,19 @@ export const usePromptPresetsStore = create<PromptPresetsState>((set, get) => ({
     if (rest.length > 0) {
       // 1) 이전 프리셋(없으면 첫 번째)으로 자동 전환 + 적용
       const next = rest[Math.max(0, idx - 1)]
-      get().setActive(next.id)
-      const gen = useGenerationStore.getState()
-      gen.patchRequest({
-        prompt: next.prompt,
-        promptParts: partsForApply(next),
-        negativePrompt: next.negativePrompt,
-        ...presetParamsForApply(next.params, gen.request.model)
-      })
+      applyPromptPreset(next.id)
     } else {
       // 2) 전부 삭제됐으면 기본 프리셋을 새로 만들어 활성화 (빈 프롬프트)
       const params = pickPresetParams(useGenerationStore.getState().request)
       const newId = await get().create(t('ui.default'), '', '', params)
       get().setActive(newId)
-      useGenerationStore
-        .getState()
-        .patchRequest({ prompt: '', promptParts: splitPromptForPreset(''), negativePrompt: '' })
+      useGenerationStore.getState().patchRequest({
+        prompt: '',
+        promptParts: splitPromptForPreset(''),
+        negativePrompt: '',
+        vibeIds: undefined,
+        charRefIds: undefined
+      })
     }
   }
 }))

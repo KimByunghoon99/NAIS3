@@ -1,15 +1,17 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { ChevronDown, Copy, Download, Pencil, Plus, Trash2, Upload } from 'lucide-react'
 import {
+  applyPromptPreset,
   normalizePresetParts,
-  partsForApply,
   pickPresetParams,
-  presetParamsForApply,
   shouldSyncPromptPreset,
   splitPromptForPreset,
   usePromptPresetsStore
 } from '../stores/prompt-presets-store'
 import { toast } from '../stores/toast-store'
+import { useCharRefsStore, useVibesStore } from '../stores/refs-store'
+import { baseModelForSelect } from '@shared/nai-models'
+import { searchModelLabel } from '@shared/search-query'
 import { useGenerationStore } from '../stores/generation-store'
 import { askConfirm, askText } from '../stores/dialog-store'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
@@ -21,7 +23,7 @@ import { useT } from '../lib/i18n'
 async function syncActivePromptPreset(): Promise<void> {
   const { presets, activeId, update } = usePromptPresetsStore.getState()
   const p = presets.find((x) => x.id === activeId)
-  if (!p) return
+  if (!p || p.params?.artistProfile) return
   const gen = useGenerationStore.getState()
   // 저장된 파라미터를 불러오기 전의 기본 요청을 활성 프리셋에 쓰지 않는다
   if (!gen.hydrated) return
@@ -60,7 +62,13 @@ export const PromptPresetBar = memo(function PromptPresetBar(): React.JSX.Elemen
   const reorder = usePromptPresetsStore((s) => s.reorder)
   const hydrated = useGenerationStore((s) => s.hydrated)
   const patch = useGenerationStore((s) => s.patchRequest)
+  const model = useGenerationStore((s) => s.request.model)
+  const hasProfileReferences = useGenerationStore(
+    (s) => s.request.vibeIds !== undefined || s.request.charRefIds !== undefined
+  )
   const [open, setOpen] = useState(false)
+  const [modelProfilesOnly, setModelProfilesOnly] = useState(false)
+  const [includeReferences, setIncludeReferences] = useState(false)
 
   useEffect(() => {
     if (!loaded) void load()
@@ -114,22 +122,52 @@ export const PromptPresetBar = memo(function PromptPresetBar(): React.JSX.Elemen
   }
 
   const active = presets.find((p) => p.id === activeId)
+  const visible = modelProfilesOnly
+    ? presets.filter(
+        (preset) =>
+          preset.params?.artistProfile &&
+          preset.params.model &&
+          baseModelForSelect(preset.params.model) === baseModelForSelect(model)
+      )
+    : presets
 
   const apply = (id: number): void => {
-    // 복제 직후에도 찾을 수 있게 store의 최신 목록에서 조회
-    const p = usePromptPresetsStore.getState().presets.find((x) => x.id === id)
-    if (!p) return
-    setOpen(false) // 먼저 닫기 (B9)
-    // 활성 프리셋을 먼저 바꿔야 이전 프리셋이 적용값으로 자동 저장되는 레이스가 없다.
-    setActive(id)
-    // 파라미터도 함께 복원 — 저장되지 않은 필드는 직전 프리셋 값 대신 기본값으로.
-    // 3분할 조각은 프리셋에 저장된 것을 복원 (없거나 낡았으면 prompt를 base로 재시드)
-    patch({
-      prompt: p.prompt,
-      promptParts: partsForApply(p),
-      negativePrompt: p.negativePrompt,
-      ...presetParamsForApply(p.params, useGenerationStore.getState().request.model)
-    })
+    if (applyPromptPreset(id)) setOpen(false)
+  }
+
+  const saveStyleProfile = async (): Promise<void> => {
+    const name = await askText(t('ui.artistProfileName'), '')
+    if (!name?.trim()) return
+    try {
+      clearTimeout(syncTimer.current)
+      await syncActivePromptPreset()
+      const { request, promptSplitEnabled } = useGenerationStore.getState()
+      const references = includeReferences
+        ? {
+            vibeIds:
+              request.vibeIds ??
+              useVibesStore
+                .getState()
+                .items.filter((item) => item.enabled)
+                .map((item) => item.id),
+            charRefIds:
+              request.charRefIds ??
+              useCharRefsStore
+                .getState()
+                .items.filter((item) => item.enabled)
+                .map((item) => item.id)
+          }
+        : undefined
+      const id = await create(name.trim(), request.prompt, request.negativePrompt, {
+        ...pickPresetParams(request),
+        artistProfile: references ? { references } : {}
+      })
+      const parts = promptSplitEnabled ? normalizePresetParts(request.promptParts) : null
+      if (parts) await update(id, { promptParts: parts })
+      apply(id)
+    } catch {
+      toast(t('ui.artistProfileSaveFailed'), 'error')
+    }
   }
 
   // 복제 후 사본을 선택·적용 (새 프리셋 만들기와 같은 흐름). 사본으로 넘어가면 활성 프리셋의
@@ -152,13 +190,30 @@ export const PromptPresetBar = memo(function PromptPresetBar(): React.JSX.Elemen
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-1">
+        <label className="flex items-center gap-2 px-2 py-1 text-[12px]">
+          <input
+            type="checkbox"
+            checked={modelProfilesOnly}
+            onChange={(event) => setModelProfilesOnly(event.target.checked)}
+          />
+          {t('ui.artistProfilesCurrentModel')}
+        </label>
         <div className="max-h-72 overflow-y-auto overflow-x-hidden no-scrollbar">
-          {presets.length === 0 ? (
+          {visible.length === 0 ? (
             <p className="px-2 py-3 text-center text-[12px] text-faint">{t('ui.noSavedPresets')}</p>
           ) : (
             // 드래그로 순서 변경
-            <SortableList ids={presets.map((p) => p.id)} onReorder={(ids) => void reorder(ids)}>
-              {presets.map((p) => (
+            <SortableList
+              ids={visible.map((p) => p.id)}
+              onReorder={(ids) => {
+                const visibleIds = new Set(ids)
+                let index = 0
+                void reorder(
+                  presets.map((preset) => (visibleIds.has(preset.id) ? ids[index++] : preset.id))
+                )
+              }}
+            >
+              {visible.map((p) => (
                 <SortableRow key={p.id} id={p.id} className="group gap-1" onTap={() => apply(p.id)}>
                   <div
                     onClick={() => apply(p.id)}
@@ -168,6 +223,11 @@ export const PromptPresetBar = memo(function PromptPresetBar(): React.JSX.Elemen
                     )}
                   >
                     <span className="truncate">{p.name}</span>
+                    {p.params?.artistProfile && p.params.model && (
+                      <span className="shrink-0 text-[10px] text-muted" title={p.params.model}>
+                        {searchModelLabel(p.params.model)}
+                      </span>
+                    )}
                   </div>
                   <button
                     className="shrink-0 rounded p-1 text-faint opacity-0 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100"
@@ -216,12 +276,44 @@ export const PromptPresetBar = memo(function PromptPresetBar(): React.JSX.Elemen
             )
             // 빈 칸으로 시작 — 이후 편집이 이 프리셋에 자동 저장
             setActive(id)
-            patch({ prompt: '', promptParts: splitPromptForPreset(''), negativePrompt: '' })
+            patch({
+              prompt: '',
+              promptParts: splitPromptForPreset(''),
+              negativePrompt: '',
+              vibeIds: undefined,
+              charRefIds: undefined
+            })
             setOpen(false)
           }}
         >
           <Plus size={14} /> {t('ui.newPreset')}
         </button>
+        <div className="my-1 h-px bg-line" />
+        <label className="flex items-center gap-2 px-2 py-1 text-[12px]">
+          <input
+            type="checkbox"
+            checked={includeReferences}
+            onChange={(event) => setIncludeReferences(event.target.checked)}
+          />
+          {t('ui.artistProfileIncludeReferences')}
+        </label>
+        <button
+          type="button"
+          disabled={!loaded || !hydrated}
+          onClick={() => void saveStyleProfile()}
+          className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-surface-2 disabled:opacity-50"
+        >
+          <Plus size={14} /> {t('ui.saveArtistProfile')}
+        </button>
+        {hasProfileReferences && (
+          <button
+            type="button"
+            onClick={() => patch({ vibeIds: undefined, charRefIds: undefined })}
+            className="w-full rounded-md px-2 py-1.5 text-left text-[12px] hover:bg-surface-2"
+          >
+            {t('ui.artistProfileUseSidebarReferences')}
+          </button>
+        )}
         <div className="my-1 h-px bg-line" />
         <button
           type="button"

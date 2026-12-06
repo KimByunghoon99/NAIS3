@@ -185,7 +185,12 @@ export const useGenerationStore = create<GenerationState>((set, get) => ({
   searchIndex: null,
 
   patchRequest: (patch) => {
-    const request = withoutTransientSource({ ...get().request, ...patch })
+    const previous = get().request
+    const request = withoutTransientSource({ ...previous, ...patch })
+    if (request.model !== previous.model) {
+      if (!('vibeIds' in patch)) delete request.vibeIds
+      if (!('charRefIds' in patch)) delete request.charRefIds
+    }
     set({ request })
     // 편집도 즉시 영속(디바운스) — 생성 안 하고 재시작해도 롤백되지 않게
     persistParams(request)
