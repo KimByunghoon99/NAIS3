@@ -502,7 +502,7 @@ export function MaskWorkspace({
             width={width}
             height={height}
             className="pointer-events-none absolute inset-0 h-full w-full"
-            style={{ opacity: maskOpacity / 100, imageRendering: 'pixelated' }}
+            style={{ opacity: maskOpacity / 100 }}
           />
           {suggestedMaskBase64 && (
             <div

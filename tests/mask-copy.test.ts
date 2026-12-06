@@ -30,3 +30,15 @@ it('smooths a pinhole without changing the straight half-plane boundary', () => 
   expect(pixels[(4 * width + 4) * 4 + 3]).toBe(255)
   expect(pixels[(4 * width + 5) * 4 + 3]).toBe(0)
 })
+
+it('antialiases just outside the mask without revealing pixels inside the cover', () => {
+  const original = new Uint8ClampedArray(36).fill(255)
+  const mask = new Uint8ClampedArray(36)
+  mask.set([255, 255, 255, 255], 16)
+  const result = applyBinaryMask(original, mask, 'black', 3)
+  expect([...result.pixels.slice(16, 20)]).toEqual([0, 0, 0, 255])
+  expect(result.pixels[4]).toBeGreaterThan(0)
+  expect(result.pixels[4]).toBeLessThan(255)
+  expect(result.pixels[4]).toBeLessThan(result.pixels[0])
+  expect(result.covered).toBe(1)
+})

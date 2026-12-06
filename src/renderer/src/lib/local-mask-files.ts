@@ -73,7 +73,7 @@ export async function maskedPixels(
   for (const layer of layers) {
     if (!layer.visible) continue
     const mask = await decodeImageBase64(layer.maskBase64, width, height)
-    const applied = applyBinaryMask(result.pixels, mask.data, layer.fill)
+    const applied = applyBinaryMask(result.pixels, mask.data, layer.fill, width)
     result = { pixels: applied.pixels, covered: result.covered + applied.covered }
   }
   return result
