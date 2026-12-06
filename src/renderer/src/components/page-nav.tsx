@@ -1,4 +1,4 @@
-import { Globe, Image, LayoutGrid, Library, Scan, Wand2, type LucideIcon } from 'lucide-react'
+import { FolderKanban, Globe, Image, LayoutGrid, Library, Scan, Wand2, type LucideIcon } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MessageId } from '@shared/i18n'
 import { cn } from '../lib/utils'
@@ -12,6 +12,7 @@ const PAGES: { id: Page; label: MessageId; icon: LucideIcon }[] = [
   { id: 'scene', label: 'ui.scene', icon: LayoutGrid },
   { id: 'director', label: 'ui.director', icon: Wand2 },
   { id: 'library', label: 'ui.library', icon: Library },
+  { id: 'project', label: 'ui.projects', icon: FolderKanban },
   { id: 'mask', label: 'ui.maskPage', icon: Scan },
   { id: 'websearch', label: 'ui.web', icon: Globe }
 ]

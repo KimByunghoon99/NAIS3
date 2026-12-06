@@ -30,10 +30,12 @@ type Entry = {
 
 export function BatchMaskWorkspace({
   targets,
-  sourceControls
+  sourceControls,
+  outfitHint
 }: {
   targets: BatchMaskTarget[]
   sourceControls: React.ReactNode
+  outfitHint?: string
 }): React.JSX.Element {
   const t = useT()
   const [results, setResults] = useState<Record<number, Entry>>({})
@@ -62,8 +64,10 @@ export function BatchMaskWorkspace({
   const [format, setFormat] = useState<'png' | 'webp' | 'mask'>('webp')
   const [completed, setCompleted] = useState(0)
   const [directory, setDirectory] = useState<string | null>(null)
-  const [outfit, setOutfit] = useState('N1')
-  const [numberMode, setNumberMode] = useState<'sequence' | 'scene'>('sequence')
+  const [outfit, setOutfit] = useState(outfitHint ?? 'N1')
+  const [numberMode, setNumberMode] = useState<'sequence' | 'scene'>(
+    outfitHint ? 'scene' : 'sequence'
+  )
   const ruleFile = useRef<HTMLInputElement>(null)
   const [rules, setRules] = useState(new Map<string, string>())
   const [startNumber, setStartNumber] = useState('1')
@@ -87,8 +91,8 @@ export function BatchMaskWorkspace({
       .then(({ value }) => {
         if (!live || !value) return
         const options = JSON.parse(value)
-        setOutfit(normalizeOutfitCode(options.outfit) ?? 'N1')
-        setNumberMode(options.numberMode === 'scene' ? 'scene' : 'sequence')
+        setOutfit(outfitHint ?? normalizeOutfitCode(options.outfit) ?? 'N1')
+        setNumberMode(outfitHint || options.numberMode === 'scene' ? 'scene' : 'sequence')
         setIncludeUnmasked(options.includeUnmasked === true)
         if (typeof options.rules === 'string') setRules(parseProductionRules(options.rules))
       })
@@ -96,7 +100,7 @@ export function BatchMaskWorkspace({
     return () => {
       live = false
     }
-  }, [desktop])
+  }, [desktop, outfitHint])
 
   async function chooseDirectory(): Promise<string | null> {
     const result = await window.nais.invoke('images:productionFolder', { choose: true })

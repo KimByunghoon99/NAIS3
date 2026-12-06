@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import type { PutObjectCommand } from '@aws-sdk/client-s3'
-import { putR2Asset } from '../src/main/r2/scene-upload'
+import type { ListObjectsV2Command, PutObjectCommand } from '@aws-sdk/client-s3'
+import { listR2AssetPresence, putR2Asset } from '../src/main/r2/scene-upload'
 
 vi.mock('electron', () => ({ app: {}, BrowserWindow: {}, dialog: {}, safeStorage: {} }))
 
@@ -25,4 +25,42 @@ it('makes every object upload conditional and reports an occupied key without re
   })
   expect(await putR2Asset(send, destination, key, body)).toEqual({ key, status: 'exists' })
   expect(send).toHaveBeenCalledTimes(1)
+})
+
+it('checks exact outfit keys over multiple pages and preserves unknown results on errors', async () => {
+  const destination = {
+    account: 'a'.repeat(32),
+    bucket: 'test-assets',
+    prefix: 'WORK',
+    publicBase: ''
+  }
+  const send = vi.fn(async (command: ListObjectsV2Command) => {
+    if (command.input.Prefix === 'WORK/N2/') throw new Error('Forbidden')
+    expect(command.input.Bucket).toBe('test-assets')
+    if (!command.input.ContinuationToken) {
+      return {
+        Contents: [{ Key: 'WORK/N1/1.webp' }],
+        IsTruncated: true,
+        NextContinuationToken: 'p2',
+        $metadata: {}
+      }
+    }
+    expect(command.input.ContinuationToken).toBe('p2')
+    return { Contents: [{ Key: 'WORK/N1/2.webp' }], IsTruncated: false, $metadata: {} }
+  })
+  const result = await listR2AssetPresence(send, destination, [
+    'N1/1.webp',
+    'N1/2.webp',
+    'N1/3.webp',
+    'N2/1.webp'
+  ])
+  expect(result).toEqual({
+    error: 'readFailed',
+    items: [
+      { path: 'N1/1.webp', state: 'ready' },
+      { path: 'N1/2.webp', state: 'ready' },
+      { path: 'N1/3.webp', state: 'missing' },
+      { path: 'N2/1.webp', state: 'unknown' }
+    ]
+  })
 })

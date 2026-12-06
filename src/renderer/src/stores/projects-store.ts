@@ -19,6 +19,7 @@ interface ProjectsStore extends ProjectState {
   load: () => Promise<void>
   saveCurrent: (name: string, captureDirectory: boolean, replaceId?: string) => Promise<void>
   activate: (id: string | null) => Promise<void>
+  configure: (name: string, workspace: ProjectWorkspace, id?: string) => Promise<string>
   forget: (id: string) => Promise<void>
 }
 
@@ -40,6 +41,7 @@ async function captureWorkspace(
     (preset) => preset.id === artists.activeId && preset.params?.artistProfile
   )
   const workspace: ProjectWorkspace = {
+    ...previous,
     scenePresetIds: [
       ...new Set([...(previous?.scenePresetIds ?? []), ...(current ? [current.id] : [])])
     ],
@@ -93,6 +95,29 @@ export const useProjectsStore = create<ProjectsStore>((set, get) => ({
       set({ busy: false })
     }
   },
+  configure: async (name, workspace, id) => {
+    if (get().busy || !get().loaded || !name.trim()) throw new Error('Invalid project change')
+    set({ busy: true })
+    try {
+      const existing = id ? get().projects.find((project) => project.id === id) : undefined
+      if (id && !existing) throw new Error('Project no longer exists')
+      const resolvedId = existing?.id ?? crypto.randomUUID()
+      const project: CustomProject = {
+        id: resolvedId,
+        name: name.trim(),
+        workspace,
+        imageIds: existing?.imageIds ?? [],
+        presets: existing?.presets ?? []
+      }
+      const projects = existing
+        ? get().projects.map((item) => (item.id === resolvedId ? project : item))
+        : [...get().projects, project]
+      set(await persist({ version: 1, projects, activeId: get().activeId }))
+      return resolvedId
+    } finally {
+      set({ busy: false })
+    }
+  },
   activate: async (id) => {
     if (get().busy || !get().loaded || isGenerationActive()) return
     const project = get().projects.find((item) => item.id === id)
@@ -126,6 +151,12 @@ export const useProjectsStore = create<ProjectsStore>((set, get) => ({
           await window.nais.invoke('settings:set', {
             key: 'scene_save_dir',
             value: workspace.sceneSaveDir
+          })
+        }
+        if (workspace.productionExportDir !== undefined && window.nais.runtime !== 'browser') {
+          await window.nais.invoke('settings:set', {
+            key: 'production_export_folder',
+            value: workspace.productionExportDir
           })
         }
       }

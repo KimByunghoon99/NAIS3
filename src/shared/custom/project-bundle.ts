@@ -1,3 +1,4 @@
+import { normalizeOutfitCode } from '../production-export'
 import { parsePresetBundle, type CustomPromptPreset } from './preset-bundle'
 
 export interface CustomProject {
@@ -10,6 +11,15 @@ export interface CustomProject {
 
 export const PROJECTS_SETTING = 'studio_projects_v1'
 
+export interface ProjectOutfit {
+  code: string
+  name: string
+  scenePresetIds: number[]
+  maskRequired: boolean
+  maskOverrides?: Record<string, boolean>
+  r2Folder?: string
+}
+
 export interface ProjectWorkspace {
   scenePresetIds: number[]
   defaultScenePresetId?: number
@@ -17,6 +27,8 @@ export interface ProjectWorkspace {
   characterIds: number[]
   /** Empty string restores the application's default directory. */
   sceneSaveDir?: string
+  productionExportDir?: string
+  outfits?: ProjectOutfit[]
 }
 
 export interface ProjectState extends ProjectBundle {
@@ -42,11 +54,62 @@ function readIds(value: unknown): number[] {
   return [...new Set(value)]
 }
 
+function parseOutfits(value: unknown, knownPresets: number[]): ProjectOutfit[] {
+  if (!Array.isArray(value) || value.length > 200) throw new Error('Invalid outfit list')
+  const codes = new Set<string>()
+  const assigned = new Set<number>()
+  return value.map((raw) => {
+    if (!record(raw)) throw new Error('Invalid outfit')
+    const code = normalizeOutfitCode(raw.code)
+    if (
+      !code ||
+      codes.has(code.toLowerCase()) ||
+      typeof raw.name !== 'string' ||
+      !raw.name.trim() ||
+      typeof raw.maskRequired !== 'boolean'
+    )
+      throw new Error('Invalid outfit fields')
+    codes.add(code.toLowerCase())
+    const scenePresetIds = readIds(raw.scenePresetIds)
+    for (const id of scenePresetIds) {
+      if (assigned.has(id) || !knownPresets.includes(id))
+        throw new Error('Invalid outfit scene preset')
+      assigned.add(id)
+    }
+    const overrides = raw.maskOverrides
+    if (
+      overrides !== undefined &&
+      (!record(overrides) ||
+        Object.keys(overrides).length > 5000 ||
+        !Object.entries(overrides).every(
+          ([key, value]) => /^\d+:\d+$/.test(key) && typeof value === 'boolean'
+        ))
+    )
+      throw new Error('Invalid scene mask settings')
+    const folder = raw.r2Folder
+    if (
+      folder !== undefined &&
+      (typeof folder !== 'string' ||
+        folder.length > 240 ||
+        !/^[a-z0-9_-]+(?:\/[a-z0-9_-]+)*$/i.test(folder))
+    )
+      throw new Error('Invalid R2 outfit folder')
+    return {
+      code,
+      name: raw.name.trim(),
+      scenePresetIds,
+      maskRequired: raw.maskRequired,
+      ...(overrides === undefined ? {} : { maskOverrides: overrides as Record<string, boolean> }),
+      ...(folder === undefined ? {} : { r2Folder: folder })
+    }
+  })
+}
+
 function parseProjectWorkspace(value: unknown): ProjectWorkspace {
   if (!record(value)) throw new Error('Invalid project workspace')
   const scenePresetIds = readIds(value.scenePresetIds)
   const characterIds = readIds(value.characterIds)
-  const { defaultScenePresetId, artistPresetId, sceneSaveDir } = value
+  const { defaultScenePresetId, artistPresetId, sceneSaveDir, productionExportDir, outfits } = value
   if (
     defaultScenePresetId !== undefined &&
     (!positiveId(defaultScenePresetId) || !scenePresetIds.includes(defaultScenePresetId))
@@ -56,12 +119,16 @@ function parseProjectWorkspace(value: unknown): ProjectWorkspace {
     throw new Error('Invalid artist preset')
   if (sceneSaveDir !== undefined && typeof sceneSaveDir !== 'string')
     throw new Error('Invalid scene save directory')
+  if (productionExportDir !== undefined && typeof productionExportDir !== 'string')
+    throw new Error('Invalid production export directory')
   return {
     scenePresetIds,
     characterIds,
     ...(defaultScenePresetId === undefined ? {} : { defaultScenePresetId }),
     ...(artistPresetId === undefined ? {} : { artistPresetId }),
-    ...(sceneSaveDir === undefined ? {} : { sceneSaveDir })
+    ...(sceneSaveDir === undefined ? {} : { sceneSaveDir }),
+    ...(productionExportDir === undefined ? {} : { productionExportDir }),
+    ...(outfits === undefined ? {} : { outfits: parseOutfits(outfits, scenePresetIds) })
   }
 }
 

@@ -1,4 +1,9 @@
-import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
+import {
+  ListObjectsV2Command,
+  PutObjectCommand,
+  S3Client,
+  type ListObjectsV2CommandOutput
+} from '@aws-sdk/client-s3'
 import { readFile } from 'fs/promises'
 import { getDb } from '../db'
 import { getMemoryImage, isMemoryPath } from '../images/storage'
@@ -12,9 +17,11 @@ import {
   type R2Credentials,
   type R2Destination
 } from '../../shared/r2-assets'
+import type { ArtifactState } from '../../shared/project-assets'
 import type { IpcInvokeMap } from '../../shared/types'
 
 const sessions = new Map<string, R2Credentials>()
+const auditSessions = new Map<string, R2Credentials>()
 
 export function getR2SessionStatus(account: string): boolean {
   return sessions.has(account)
@@ -32,6 +39,104 @@ function decodeCredentials(credentials: R2Credentials | undefined): R2Credential
   if (!accessKeyId || !secretAccessKey || accessKeyId.length > 150 || secretAccessKey.length > 256)
     return undefined
   return { accessKeyId, secretAccessKey }
+}
+
+function r2Client(destination: R2Destination, credentials: R2Credentials): S3Client {
+  return new S3Client({
+    endpoint: 'https://' + destination.account + '.r2.cloudflarestorage.com',
+    region: 'auto',
+    credentials,
+    forcePathStyle: true,
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    responseChecksumValidation: 'WHEN_REQUIRED',
+    maxAttempts: 2
+  })
+}
+
+export async function listR2AssetPresence(
+  send: (command: ListObjectsV2Command) => Promise<ListObjectsV2CommandOutput>,
+  destination: R2Destination,
+  paths: readonly string[]
+): Promise<{ items: { path: string; state: ArtifactState }[]; error?: 'readFailed' }> {
+  const folders = new Map<string, string[]>()
+  for (const path of new Set(paths)) {
+    const folder = path.slice(0, path.lastIndexOf('/') + 1)
+    const group = folders.get(folder)
+    if (group) group.push(path)
+    else folders.set(folder, [path])
+  }
+  const items: { path: string; state: ArtifactState }[] = []
+  let error: 'readFailed' | undefined
+  for (const [folder, paths] of folders) {
+    const pending = new Map(paths.map((path) => [r2ObjectKey(destination, path), path]))
+    let token: string | undefined
+    try {
+      for (let page = 0; page < 100; page++) {
+        const result = await send(
+          new ListObjectsV2Command({
+            Bucket: destination.bucket,
+            Prefix: r2ObjectKey(destination, folder),
+            ContinuationToken: token
+          })
+        )
+        for (const object of result.Contents ?? []) {
+          if (!object.Key) continue
+          const path = pending.get(object.Key)
+          if (!path) continue
+          pending.delete(object.Key)
+          items.push({ path, state: 'ready' })
+        }
+        if (!pending.size) break
+        if (!result.IsTruncated) {
+          for (const path of pending.values()) items.push({ path, state: 'missing' })
+          pending.clear()
+          break
+        }
+        if (!result.NextContinuationToken || result.NextContinuationToken === token)
+          throw new Error('Incomplete object listing')
+        token = result.NextContinuationToken
+      }
+    } catch {
+      error = 'readFailed'
+    }
+    if (pending.size) error = 'readFailed'
+    for (const path of pending.values()) items.push({ path, state: 'unknown' })
+  }
+  return { items, error }
+}
+
+export async function checkR2ProjectAssets(
+  request: IpcInvokeMap['r2:checkProjectAssets']['req']
+): Promise<IpcInvokeMap['r2:checkProjectAssets']['res']> {
+  const destination = readR2Destination(request.destination)
+  if (
+    !destination ||
+    !Array.isArray(request.paths) ||
+    request.paths.length > 20000 ||
+    !request.paths.every(
+      (path) =>
+        typeof path === 'string' &&
+        path.length <= 280 &&
+        /^(?:[a-z0-9_-]+\/)+[0-9][a-z0-9_-]*\.webp$/i.test(path)
+    )
+  )
+    return { items: [], error: 'invalidDestination' }
+  const provided = decodeCredentials(request.credentials)
+  const credentials =
+    provided ?? auditSessions.get(destination.account) ?? sessions.get(destination.account)
+  if (!credentials) return { items: [], error: 'missingCredentials' }
+  if (request.rememberSession && provided) auditSessions.set(destination.account, provided)
+  else if (!request.rememberSession) auditSessions.delete(destination.account)
+  const client = r2Client(destination, credentials)
+  try {
+    return await listR2AssetPresence(
+      (command) => client.send(command, { abortSignal: AbortSignal.timeout(15000) }),
+      destination,
+      request.paths
+    )
+  } finally {
+    client.destroy()
+  }
 }
 
 export async function putR2Asset(
@@ -76,15 +181,7 @@ export async function uploadR2SceneAssets(
   if (!names || names.length === 0) return { results: [], error: 'nothingToUpload' }
   if (request.rememberSession && provided) sessions.set(destination.account, credentials)
   else if (!request.rememberSession) sessions.delete(destination.account)
-  const client = new S3Client({
-    endpoint: 'https://' + destination.account + '.r2.cloudflarestorage.com',
-    region: 'auto',
-    credentials,
-    forcePathStyle: true,
-    requestChecksumCalculation: 'WHEN_REQUIRED',
-    responseChecksumValidation: 'WHEN_REQUIRED',
-    maxAttempts: 2
-  })
+  const client = r2Client(destination, credentials)
   const results: R2AssetResult[] = []
   try {
     for (let i = 0; i < names.length; i++) {

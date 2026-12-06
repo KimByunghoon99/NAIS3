@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { recordNav } from '../lib/nav-history'
 
-export type CenterMode = 'main' | 'scene' | 'director' | 'library' | 'mask' | 'websearch'
+export type CenterMode = 'main' | 'scene' | 'director' | 'library' | 'mask' | 'project' | 'websearch'
 
 interface LayoutState {
   leftOpen: boolean

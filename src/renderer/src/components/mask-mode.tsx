@@ -11,6 +11,7 @@ const PAGE_SIZE = 100
 
 export function MaskMode(): React.JSX.Element {
   const t = useT()
+  const queuedOutfit = useMaskTargetsStore((state) => state.outfit)
   const queuedTargets = useMaskTargetsStore((state) => state.targets)
   const [sourceChoice, setSource] = useState<'scene' | 'library' | 'selected'>()
   const source = sourceChoice ?? (queuedTargets.length ? 'selected' : 'scene')
@@ -206,6 +207,7 @@ export function MaskMode(): React.JSX.Element {
             : 'library:' + stack
       }
       targets={targets}
+      outfitHint={source === 'selected' ? queuedOutfit : undefined}
       sourceControls={controls}
     />
   )

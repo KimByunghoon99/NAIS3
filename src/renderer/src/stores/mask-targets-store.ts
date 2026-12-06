@@ -9,11 +9,11 @@ export type BatchMaskTarget = {
   thumbnailUrl?: string
 }
 
-export const useMaskTargetsStore = create<{ targets: BatchMaskTarget[] }>(() => ({ targets: [] }))
+export const useMaskTargetsStore = create<{ targets: BatchMaskTarget[]; outfit?: string }>(() => ({ targets: [] }))
 
-export function openMaskTargets(targets: BatchMaskTarget[]): void {
+export function openMaskTargets(targets: BatchMaskTarget[], outfit?: string): void {
   if (!targets.length) return
-  useMaskTargetsStore.setState({ targets })
+  useMaskTargetsStore.setState({ targets, outfit })
   const layout = useLayoutStore.getState()
   if (layout.hiddenPages.includes('mask')) layout.setPageHidden('mask', false)
   layout.setCenterMode('mask')

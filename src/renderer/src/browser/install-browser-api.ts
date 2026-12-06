@@ -1,3 +1,7 @@
+import { markProjectR2Conflicts, planProjectOutfit } from '@shared/project-assets'
+import { PROJECTS_SETTING, readProjectState } from '@shared/custom/project-bundle'
+import { readMaskDraft } from '@shared/mask-copy'
+import { base64ToBytes, decodeImageBase64 } from '../lib/decode-image'
 import type { NaisApi } from '../../../preload/index'
 import { preprocessRequest } from '../../../main/fragments/request'
 import { processWildcards, resetSequentialCounters } from '../../../main/fragments/processor'
@@ -847,6 +851,39 @@ async function dispatch(channel: string, rawRequest: unknown): Promise<unknown> 
     })
   }
 
+  if (channel === 'studio:projectAudit') {
+    const state = await readBrowserState()
+    const project = readProjectState(state.settings[PROJECTS_SETTING] ?? null).projects
+      .find((row) => row.id === request.projectId)
+    const workspace = project?.workspace
+    if (!workspace?.outfits) return { outfits: [] }
+    const overview = refreshBrowserSceneGalleries(state.scenes, state.images).map(withThumbnailUrl)
+    const presets = new Map(workspace.scenePresetIds.map((id) => [id, overview.filter((row) => row.presetId === id)]))
+    const outfits = workspace.outfits.map((outfit) => planProjectOutfit(outfit, presets))
+    markProjectR2Conflicts(outfits)
+    for (const { scenes } of outfits) {
+      for (const scene of scenes) {
+        const picks = state.images.filter((row) => row.sceneId === scene.id && row.favorite).sort((a, b) => a.id - b.id)
+        for (const [index, file] of scene.files.entries()) {
+          const source = picks[index]
+          file.sourcePath = source?.filePath
+          if (!source || !scene.maskRequired) continue
+          try {
+            const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', base64ToBytes(source.base64)))
+            const key = 'studio_mask:' + Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('')
+            const draft = readMaskDraft(state.settings[key] ?? null)
+            if (!draft) continue
+            const { width, height } = await imageDimensions(source.base64)
+            const { data } = await decodeImageBase64(draft.maskBase64, width, height)
+            file.mask = data.some((value, i) => i % 4 === 0 && value >= 128 && data[i + 3] >= 128) ? 'ready' : 'missing'
+          } catch {
+            file.mask = 'unknown'
+          }
+        }
+      }
+    }
+    return { outfits }
+  }
   if (channel === 'studio:productionStats') {
     const state = await readBrowserState()
     const presetIds = new Set(request.scenePresetIds as number[])

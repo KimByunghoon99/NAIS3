@@ -1,3 +1,4 @@
+import type { ArtifactState, ProjectAuditOutfit } from './project-assets'
 // 메인 프로세스와 렌더러가 공유하는 타입.
 // 규칙: 렌더러는 이 타입들로만 메인과 대화한다 (IPC 계약).
 
@@ -933,6 +934,12 @@ export interface IpcInvokeMap {
   'scenes:openFolder': { req: { sceneId: number }; res: { ok: boolean } }
   /** 씬 JSON 내보내기/불러오기 (파일 다이얼로그, 활성 프리셋 기준) */
   'studio:productionStats': { req: { scenePresetIds: number[] }; res: ProductionStats }
+  'studio:chooseProjectFolder': { req: { directory?: string }; res: { directory: string | null } }
+  'studio:projectAudit': { req: { projectId: string }; res: { outfits: ProjectAuditOutfit[] } }
+  'r2:checkProjectAssets': {
+    req: { destination: R2Destination; paths: string[]; credentials?: R2Credentials; rememberSession: boolean }
+    res: { items: { path: string; state: ArtifactState }[]; error?: 'missingCredentials' | 'invalidDestination' | 'readFailed' }
+  }
   'r2:sessionStatus': { req: { account: string }; res: { available: boolean } }
   'r2:uploadSceneAssets': {
     req: {

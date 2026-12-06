@@ -144,8 +144,9 @@ import {
   exportZip
 } from './scenes/repo'
 import { PRODUCTION_EXPORT_FOLDER, saveProductionFile } from './scenes/production-export'
+import { projectAudit } from './scenes/project-audit'
 import { exportSceneAssets } from './scenes/asset-export'
-import { getR2SessionStatus, uploadR2SceneAssets } from './r2/scene-upload'
+import { checkR2ProjectAssets, getR2SessionStatus, uploadR2SceneAssets } from './r2/scene-upload'
 import {
   importPromptPresetTexts,
   listPromptPresets,
@@ -628,6 +629,16 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
       .iterate(...safeIds) as Iterable<ProductionImageRow>
     return summarizeProduction(rows)
   })
+  handle('studio:chooseProjectFolder', async ({ directory }) => {
+    const owner = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+    const result = await showOpenDialog(owner, {
+      title: t('ui.sceneAssetExportFolder'), defaultPath: directory,
+      properties: ['openDirectory', 'createDirectory']
+    })
+    return { directory: result.canceled ? null : result.filePaths[0] ?? null }
+  })
+  handle('studio:projectAudit', async ({ projectId }) => ({ outfits: await projectAudit(projectId) }))
+  handle('r2:checkProjectAssets', (request) => checkR2ProjectAssets(request))
   handle('r2:sessionStatus', ({ account }) => ({ available: getR2SessionStatus(account) }))
   handle('r2:uploadSceneAssets', (request) => uploadR2SceneAssets(request))
   handle('scenes:exportAssets', ({ sceneId }) => exportSceneAssets(sceneId))
