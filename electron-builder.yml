@@ -31,6 +31,8 @@ files:
   - '!node_modules/@img/{sh[${os}]rp-wasm32,sharp-[${os}]asm32}/**'
 asarUnpack:
   - resources/**
+  # The renderer bundles ONNX Runtime; keep its WASM asset outside the ASAR.
+  - out/renderer/assets/ort-*.wasm
   # sharp 네이티브 바이너리는 .node(@img/sharp-<os>-<arch>)와 libvips(@img/sharp-libvips-<os>-<arch>)로 나뉨.
   # 자동 언팩은 .so/.dylib/.dll로 "끝나는" 파일만 꺼내므로 Linux의 libvips-cpp.so.8.x.y는 asar 안에 남아
   # dlopen이 실패한다(ERR_DLOPEN_FAILED). 짝이 되는 패키지를 통째로 언팩해 RPATH 경로를 맞춘다.
