@@ -1,4 +1,6 @@
 import { create } from 'zustand'
+import type { OutfitBundle } from '@shared/character-outfits'
+import { loadOutfits } from './outfits-store'
 import { applySceneRequest } from '@shared/scene-request'
 import { isSceneIncomplete, type SceneProgressFilter } from '@shared/scene-progress'
 import { toast } from './toast-store'
@@ -127,12 +129,14 @@ function resolveCharacters(cast: SceneCast | null): ReturnType<typeof enabledCha
 /** Capture the renderer-owned parameters for one cast; scene fields are applied separately.
  * Reference data and wildcard expansion keep their existing generation-time behavior.
  */
-function buildCastRequest(cast: SceneCast | null): GenerationRequest {
+function buildCastRequest(cast: SceneCast | null, outfits: OutfitBundle): GenerationRequest {
   const base = useGenerationStore.getState().request
   const src = useGenerationStore.getState().source
   // 3분할 꺼진 상태면 promptParts를 요청/메타데이터에 싣지 않는다
   const splitEnabled = useGenerationStore.getState().promptSplitEnabled
-  const characterPrompts = resolveCharacters(cast).map((c) => ({
+  const characters = resolveCharacters(cast)
+  const profiles = characters.map((character) => outfits.characters[character.id] ?? null)
+  const characterPrompts = characters.map((c) => ({
     prompt: c.prompt,
     negativePrompt: c.negativePrompt,
     center: c.center,
@@ -144,6 +148,7 @@ function buildCastRequest(cast: SceneCast | null): GenerationRequest {
     width: src ? src.width : base.width,
     height: src ? src.height : base.height,
     characterPrompts,
+    ...(profiles.some(Boolean) ? { outfitRequest: { profiles, scenes: outfits.scenes } } : {}),
     // 출연 예약이면 바이브/캐릭레퍼도 출연 것으로 (빈 배열 = 없이 생성)
     ...(cast ? { vibeIds: cast.vibeIds, charRefIds: cast.charRefIds } : {}),
     source: src
@@ -505,9 +510,10 @@ export const useScenesStore = create<ScenesState>((set, get) => ({
     reserving = true
     try {
       // Capture all renderer-owned settings before the first asynchronous boundary.
+      const outfits = await loadOutfits()
       const casts = [null, ...get().casts].map((cast) => ({
         castId: cast?.id ?? '',
-        request: buildCastRequest(cast)
+        request: buildCastRequest(cast, outfits)
       }))
       // 브라우저 런타임은 이 채널에 결과를 돌려주지 않으므로(undefined) 구조 분해하지 않는다
       const result = (await window.nais.invoke('scenes:enqueueReserved', {
@@ -536,7 +542,7 @@ export const useScenesStore = create<ScenesState>((set, get) => ({
     const castId = get().activeCastId
     const cast = castId === '' ? null : (get().casts.find((c) => c.id === castId) ?? null)
     const { blocked } = await window.nais.invoke('queue:enqueue', {
-      request: { ...applySceneRequest(buildCastRequest(cast), scene), seed: sceneSeed(0) },
+      request: { ...applySceneRequest(buildCastRequest(cast, await loadOutfits()), scene), seed: sceneSeed(0) },
       count: 1
     })
     if (blocked) toast(blocked, 'error')

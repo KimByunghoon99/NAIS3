@@ -1,0 +1,152 @@
+import { describe, expect, it } from 'vitest'
+import {
+  automaticScene,
+  composeOutfit,
+  convertOutfitProfile,
+  inferFraming,
+  parseOutfitBundle
+} from '../src/shared/character-outfits'
+import { applySceneRequest, planSceneReservations } from '../src/shared/scene-request'
+import type { CharacterPromptInput, GenerationRequest, Scene } from '../src/shared/types'
+
+const character: CharacterPromptInput = {
+  prompt: 'silver hair, 1.30::blue blouse::, {black skirt}, boots, 2::a, b::',
+  negativePrompt: '[sandals], low quality',
+  center: { x: 0.3, y: 0.6 },
+  enabled: true
+}
+const scene = (id: number, prompt: string): Scene =>
+  ({
+    id,
+    prompt,
+    reserves: { cast: 1, second: 1 },
+    width: 832,
+    height: 1216,
+    negativePrompt: 'crowd'
+  }) as Scene
+
+describe('character outfit synthesis', () => {
+  it('converts known whole tags and keeps compound weights and the source intact', () => {
+    const profile = convertOutfitProfile(character)
+    expect(profile.fixed).toEqual({ positive: 'silver hair, 2::a, b::', negative: 'low quality' })
+    expect(profile.presets[0].slots.top.positive).toBe('1.30::blue blouse::')
+    expect(profile.presets[0].slots.bottom.positive).toBe('{black skirt}')
+    expect(profile.presets[0].slots.shoes).toEqual({ positive: 'boots', negative: '[sandals]' })
+    expect(character.prompt).toContain('1.30::blue blouse::')
+    const opaque = { prompt: 'hair, <fragment>, coat', negativePrompt: '' }
+    expect(convertOutfitProfile(opaque).fixed.positive).toBe(opaque.prompt)
+  })
+
+  it('filters slots by framing, lets manual overrides win, and shares conditional cleanup', () => {
+    const profile = convertOutfitProfile(character)
+    profile.sceneOverrides[1] = {
+      slots: {
+        top: { action: 'exclude' },
+        shoes: { action: 'keep' },
+        bottom: { action: 'replace', tags: { positive: '-0.5::trousers::', negative: '[jeans]' } }
+      }
+    }
+    profile.rules.positive.push({
+      id: 'clean',
+      enabled: true,
+      whenAll: ['upper body'],
+      remove: ['boots']
+    })
+    profile.rules.negative.push({
+      id: 'clean-uc',
+      enabled: true,
+      whenAll: ['upper body'],
+      remove: ['sandals']
+    })
+    const result = composeOutfit(profile, automaticScene, 1, '1.2::upper_body::')
+    expect(inferFraming('{cowboy shot}')).toBe('thighs')
+    expect(result.framing).toBe('upper')
+    expect(result.positive.prompt).toBe('silver hair, 2::a, b::, -0.5::trousers::')
+    expect(result.positive.removed).toEqual(['boots'])
+    expect(result.negative.prompt).toBe('low quality, [jeans]')
+    expect(result.negative.removed).toEqual(['[sandals]'])
+    expect(result.rows.map(({ state }) => state)).toContain('autoExcluded')
+    expect(result.rows.find(({ slot }) => slot.id === 'shoes')?.state).toBe('keep')
+  })
+
+  it('resolves a common situation per character in immediate and cast-major reserved requests', () => {
+    const profile = convertOutfitProfile(character)
+    const second = { ...character, prompt: 'red hair, green coat', negativePrompt: '' }
+    const secondProfile = convertOutfitProfile(second)
+    profile.presets.find(({ id }) => id === 'sports')!.slots.top = {
+      positive: 'sports bra',
+      negative: 'blouse'
+    }
+    secondProfile.presets.find(({ id }) => id === 'sports')!.slots.top = {
+      positive: 'red tank top',
+      negative: ''
+    }
+    const scenes = [scene(1, 'upper body'), scene(2, 'close-up')]
+    const request = {
+      prompt: 'rating',
+      negativePrompt: 'blur',
+      seed: 12,
+      characterPrompts: [character, second],
+      outfitRequest: {
+        profiles: [profile, secondProfile],
+        scenes: { 1: { framing: 'auto', situation: 'sports' } }
+      }
+    } as GenerationRequest
+    const snapshot = JSON.stringify(request)
+    const result = planSceneReservations(
+      scenes,
+      [
+        { castId: 'cast', request },
+        {
+          castId: 'second',
+          request: {
+            ...request,
+            characterPrompts: [second],
+            outfitRequest: {
+              ...request.outfitRequest!,
+              profiles: [secondProfile]
+            }
+          }
+        }
+      ],
+      true,
+      () => 0
+    )
+    expect(
+      result.requests.map((item) => item.characterPrompts.map(({ prompt }) => prompt))
+    ).toEqual([
+      ['silver hair, 2::a, b::, sports bra', 'red hair, red tank top'],
+      ['silver hair, 2::a, b::', 'red hair'],
+      ['red hair, red tank top'],
+      ['red hair']
+    ])
+    expect(result.requests[0]).toEqual({ ...applySceneRequest(request, scenes[0]), seed: 12 })
+    expect(result.requests[0].characterPrompts[0].negativePrompt).toBe('low quality, blouse')
+    expect(result.requests[0].characterPrompts[0].center).toEqual(character.center)
+    expect(result.requests[0]).not.toHaveProperty('outfitRequest')
+    expect(JSON.stringify(request)).toBe(snapshot)
+    const { outfitRequest: _outfit, ...legacy } = request
+    expect(applySceneRequest(legacy, scenes[0]).characterPrompts).toBe(legacy.characterPrompts)
+  })
+
+  it('round-trips settings and rejects invalid slot and preset references', () => {
+    const profile = convertOutfitProfile(character)
+    const bundle = { version: 1, characters: { 1: profile }, scenes: { 2: automaticScene } }
+    expect(parseOutfitBundle(JSON.parse(JSON.stringify(bundle)))).toEqual(bundle)
+    expect(() => parseOutfitBundle({ ...bundle, version: 2 })).toThrow()
+    expect(() =>
+      parseOutfitBundle({
+        ...bundle,
+        characters: { 1: { ...profile, defaultPresetId: 'missing' } }
+      })
+    ).toThrow()
+    expect(() =>
+      parseOutfitBundle({
+        ...bundle,
+        characters: {
+          1: { ...profile, sceneOverrides: { 2: { slots: { missing: { action: 'keep' } } } } }
+        }
+      })
+    ).toThrow()
+  })
+})

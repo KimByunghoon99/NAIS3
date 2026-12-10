@@ -1,0 +1,317 @@
+import {
+  applyPromptRules,
+  inspectPromptTags,
+  parseTags,
+  type PromptRule
+} from './custom/prompt-rules'
+import type { CharacterPromptInput } from './types'
+
+export const OUTFITS_SETTING = 'scene_character_outfits_v1'
+export const FRAMINGS = ['face', 'upper', 'thighs', 'full'] as const
+export const SITUATIONS = ['default', 'sports', 'swim', 'sleep'] as const
+export const SLOT_DEFAULTS = [
+  ['top', 'upper'],
+  ['outer', 'upper'],
+  ['bottom', 'thighs'],
+  ['belt', 'thighs'],
+  ['hosiery', 'full'],
+  ['shoes', 'full'],
+  ['accessory', 'face'],
+  ['onepiece', 'upper']
+] as const
+export type Framing = (typeof FRAMINGS)[number]
+export type Situation = (typeof SITUATIONS)[number]
+export interface OutfitSlot {
+  id: string
+  name: string
+  visibleFrom: Framing
+}
+export interface OutfitTags {
+  positive: string
+  negative: string
+}
+export interface OutfitPreset {
+  id: string
+  name: string
+  slots: Record<string, OutfitTags>
+}
+export type SlotOverride = { action: 'keep' | 'exclude' } | { action: 'replace'; tags: OutfitTags }
+export interface OutfitSceneOverride {
+  presetId?: string
+  slots: Record<string, SlotOverride>
+}
+export interface OutfitProfile {
+  fixed: OutfitTags
+  slots: OutfitSlot[]
+  presets: OutfitPreset[]
+  defaultPresetId: string
+  sceneOverrides: Record<string, OutfitSceneOverride>
+  rules: { positive: PromptRule[]; negative: PromptRule[] }
+}
+export interface OutfitScene {
+  framing: 'auto' | Framing
+  situation: Situation
+}
+export interface OutfitBundle {
+  version: 1
+  characters: Record<string, OutfitProfile>
+  scenes: Record<string, OutfitScene>
+}
+export interface OutfitRequest {
+  profiles: (OutfitProfile | null)[]
+  scenes: OutfitBundle['scenes']
+}
+
+export const emptyOutfits = (): OutfitBundle => ({ version: 1, characters: {}, scenes: {} })
+export const automaticScene: OutfitScene = { framing: 'auto', situation: 'default' }
+export const emptyOutfitTags: OutfitTags = { positive: '', negative: '' }
+
+const cue: Record<Framing, readonly string[]> = {
+  face: ['face', 'close-up', 'close up', 'portrait', 'head shot', 'headshot', 'face focus'],
+  upper: ['upper body', 'bust shot', 'waist up', 'cowboy shot from waist'],
+  thighs: ['cowboy shot', 'thigh up', 'thighs up', 'from thighs up', 'knee up'],
+  full: ['full body', 'wide shot', 'feet focus']
+}
+export function inferFraming(prompt: string): Framing {
+  const tags = new Set(parseTags(prompt)?.map(({ key }) => key))
+  return FRAMINGS.find((frame) => cue[frame].some((key) => tags.has(key))) ?? 'full'
+}
+
+const patterns: Record<string, RegExp> = {
+  top: /^(?:[a-z0-9 -]+ )?(?:shirt|t-shirt|blouse|tank top|crop top|sweater|sports bra)$/,
+  outer: /^(?:[a-z0-9 -]+ )?(?:jacket|coat|cardigan|hoodie|blazer)$/,
+  bottom: /^(?:[a-z0-9 -]+ )?(?:pants|trousers|jeans|shorts|skirt|leggings)$/,
+  belt: /^(?:[a-z0-9 -]+ )?belt$/,
+  hosiery: /^(?:[a-z0-9 -]+ )?(?:socks|stockings|pantyhose|thighhighs|tights)$/,
+  shoes: /^(?:[a-z0-9 -]+ )?(?:shoes|boots|sneakers|sandals|heels|loafers)$/,
+  accessory: /^(?:[a-z0-9 -]+ )?(?:earrings|necklace|bracelet|glasses|choker|ring)$/,
+  onepiece: /^(?:[a-z0-9 -]+ )?(?:dress|swimsuit|bodysuit|leotard|jumpsuit|pajamas)$/
+}
+
+export function convertOutfitProfile(
+  character: Pick<CharacterPromptInput, 'prompt' | 'negativePrompt'>
+): OutfitProfile {
+  const defaults: OutfitPreset = { id: 'default', name: '', slots: {} }
+  function moveTags(prompt: string, field: keyof OutfitTags): string {
+    const chunks = parseTags(prompt)
+    if (!chunks) return prompt
+    const remaining: string[] = []
+    for (const { text, key } of chunks) {
+      const id = key && SLOT_DEFAULTS.find(([id]) => patterns[id].test(key))?.[0]
+      if (!id) remaining.push(text)
+      else {
+        const tags = defaults.slots[id] ?? { ...emptyOutfitTags }
+        tags[field] = join(tags[field], text)
+        defaults.slots[id] = tags
+      }
+    }
+    return remaining.length === chunks.length ? prompt : remaining.join(', ')
+  }
+  return {
+    fixed: {
+      positive: moveTags(character.prompt, 'positive'),
+      negative: moveTags(character.negativePrompt, 'negative')
+    },
+    slots: SLOT_DEFAULTS.map(([id, visibleFrom]) => ({ id, name: '', visibleFrom })),
+    presets: [defaults, ...SITUATIONS.slice(1).map((id) => ({ id, name: '', slots: {} }))],
+    defaultPresetId: 'default',
+    sceneOverrides: {},
+    rules: { positive: [], negative: [] }
+  }
+}
+
+function join(...parts: string[]): string {
+  return parts
+    .filter((part) => part.trim())
+    .reduce((left, right) => {
+      if (!left) return right
+      const comment = /(^|\n)\s*#[^\r\n]*$/.test(left)
+      const startsComment = right.trimStart().startsWith('#')
+      const base = comment ? left + '\n' : left.trimEnd().replace(/,$/, '')
+      const addition = startsComment ? '\n' + right : ' ' + right.trimStart().replace(/^,\s*/, '')
+      return base + ',' + addition
+    }, '')
+}
+
+export function composeOutfit(
+  profile: OutfitProfile,
+  scene: OutfitScene,
+  sceneId: number,
+  scenePrompt: string
+) {
+  const framing = scene.framing === 'auto' ? inferFraming(scenePrompt) : scene.framing
+  const override = profile.sceneOverrides[sceneId]
+  const chosen = profile.presets.find(
+    (preset) => preset.id === (override?.presetId ?? scene.situation)
+  )
+  const fallback = profile.presets.find((preset) => preset.id === profile.defaultPresetId)
+  const preset = override?.presetId
+    ? (chosen ?? fallback)
+    : scene.situation === 'default'
+      ? fallback
+      : chosen &&
+          Object.values(chosen.slots).some((tags) => tags.positive.trim() || tags.negative.trim())
+        ? chosen
+        : fallback
+  const slotOverrides: Partial<Record<string, SlotOverride>> = override?.slots ?? {}
+  const rows = profile.slots.map((slot) => {
+    const manual = slotOverrides[slot.id]
+    const tags =
+      manual?.action === 'replace' ? manual.tags : (preset?.slots[slot.id] ?? emptyOutfitTags)
+    const hidden = FRAMINGS.indexOf(framing) < FRAMINGS.indexOf(slot.visibleFrom)
+    const automaticState = hidden ? 'autoExcluded' : 'autoIncluded'
+    const state: SlotOverride['action'] | typeof automaticState = manual?.action ?? automaticState
+    return { slot, tags, state, included: manual ? manual.action !== 'exclude' : !hidden }
+  })
+  const included = rows.filter((row) => row.included)
+  const positive = applyPromptRules(
+    join(profile.fixed.positive, ...included.map((row) => row.tags.positive)),
+    profile.rules.positive,
+    scenePrompt
+  )
+  const negative = applyPromptRules(
+    join(profile.fixed.negative, ...included.map((row) => row.tags.negative)),
+    profile.rules.negative,
+    scenePrompt
+  )
+  const issues = inspectPromptTags(join(scenePrompt, positive.prompt))
+  const negativeIssues = inspectPromptTags(negative.prompt)
+  return { framing, preset, rows, positive, negative, issues, negativeIssues }
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value)
+const id = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  /^[a-z0-9][a-z0-9_-]{0,63}$/i.test(value) &&
+  ![
+    'constructor',
+    'prototype',
+    '__proto__',
+    'toString',
+    'valueOf',
+    'hasOwnProperty',
+    'isPrototypeOf',
+    'propertyIsEnumerable',
+    'toLocaleString',
+    '__defineGetter__',
+    '__defineSetter__',
+    '__lookupGetter__',
+    '__lookupSetter__'
+  ].includes(value)
+const localId = (key: string): boolean => /^[1-9]\d{0,14}$/.test(key)
+const string = (value: unknown): value is string =>
+  typeof value === 'string' && value.length <= 100000
+const name = (value: unknown): value is string => typeof value === 'string' && value.length <= 120
+const tags = (value: unknown): value is OutfitTags =>
+  isObject(value) && string(value.positive) && string(value.negative)
+const framing = (value: unknown): value is Framing => FRAMINGS.some((item) => item === value)
+const situation = (value: unknown): value is Situation => SITUATIONS.some((item) => item === value)
+const map = (value: unknown, check: (key: string, entry: unknown) => boolean): boolean =>
+  isObject(value) &&
+  Object.keys(value).length <= 10000 &&
+  Object.entries(value).every(([key, entry]) => check(key, entry))
+const list = (value: unknown, check: (item: unknown) => boolean): boolean =>
+  Array.isArray(value) && value.length <= 200 && value.every(check)
+const tagList = (value: unknown): boolean => list(value, string)
+const ruleList = (value: unknown): boolean =>
+  list(
+    value,
+    (item) =>
+      isObject(item) &&
+      id(item.id) &&
+      typeof item.enabled === 'boolean' &&
+      tagList(item.whenAll) &&
+      tagList(item.remove)
+  )
+
+function profile(value: unknown): boolean {
+  if (!isObject(value) || !tags(value.fixed) || !id(value.defaultPresetId)) return false
+  const slotIds = new Set<string>()
+  const presetIds = new Set<string>()
+  const validSlots = list(value.slots, (slot) => {
+    if (
+      !isObject(slot) ||
+      !id(slot.id) ||
+      slotIds.has(slot.id) ||
+      !name(slot.name) ||
+      !framing(slot.visibleFrom)
+    )
+      return false
+    slotIds.add(slot.id)
+    return true
+  })
+  const validPresets = list(value.presets, (preset) => {
+    if (
+      !isObject(preset) ||
+      !id(preset.id) ||
+      presetIds.has(preset.id) ||
+      !name(preset.name) ||
+      !map(preset.slots, (key, item) => slotIds.has(key) && tags(item))
+    )
+      return false
+    presetIds.add(preset.id)
+    return true
+  })
+  return (
+    validSlots &&
+    validPresets &&
+    presetIds.has(value.defaultPresetId) &&
+    isObject(value.rules) &&
+    ruleList(value.rules.positive) &&
+    ruleList(value.rules.negative) &&
+    map(
+      value.sceneOverrides,
+      (key, row) =>
+        localId(key) &&
+        isObject(row) &&
+        (row.presetId === undefined || (id(row.presetId) && presetIds.has(row.presetId))) &&
+        map(
+          row.slots,
+          (slotId, entry) =>
+            slotIds.has(slotId) &&
+            isObject(entry) &&
+            (entry.action === 'keep' ||
+              entry.action === 'exclude' ||
+              (entry.action === 'replace' && tags(entry.tags)))
+        )
+    )
+  )
+}
+
+export function parseOutfitBundle(raw: unknown): OutfitBundle {
+  if (
+    !isObject(raw) ||
+    raw.version !== 1 ||
+    !map(raw.characters, (key, row) => localId(key) && profile(row)) ||
+    !map(
+      raw.scenes,
+      (key, row) =>
+        localId(key) &&
+        isObject(row) &&
+        (row.framing === 'auto' || framing(row.framing)) &&
+        situation(row.situation)
+    )
+  )
+    throw new Error('Invalid outfit bundle')
+  return raw as unknown as OutfitBundle
+}
+
+export function pruneOutfitsJson(
+  current: string | null,
+  characterIds: number[],
+  sceneIds: number[]
+): string | null {
+  if (!current || (!characterIds.length && !sceneIds.length)) return current
+  try {
+    const bundle = parseOutfitBundle(JSON.parse(current))
+    for (const id of characterIds) delete bundle.characters[id]
+    for (const id of sceneIds) {
+      delete bundle.scenes[id]
+      for (const profile of Object.values(bundle.characters)) delete profile.sceneOverrides[id]
+    }
+    return JSON.stringify(bundle)
+  } catch {
+    return current
+  }
+}

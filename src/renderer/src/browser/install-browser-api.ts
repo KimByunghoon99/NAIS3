@@ -2,6 +2,7 @@ import { markProjectR2Conflicts, planProjectOutfit } from '@shared/project-asset
 import { PROJECTS_SETTING, readProjectState } from '@shared/custom/project-bundle'
 import { readMaskDraft } from '@shared/mask-copy'
 import { base64ToBytes, decodeImageBase64 } from '../lib/decode-image'
+import { OUTFITS_SETTING, pruneOutfitsJson } from '@shared/character-outfits'
 import type { NaisApi } from '../../../preload/index'
 import { preprocessRequest } from '../../../main/fragments/request'
 import { processWildcards, resetSequentialCounters } from '../../../main/fragments/processor'
@@ -436,6 +437,12 @@ async function runQueue(): Promise<void> {
   }
 }
 
+function pruneBrowserOutfits(settings: Record<string, string>, characters: number[], scenes: number[]): void {
+  const current = settings[OUTFITS_SETTING] ?? null
+  const next = pruneOutfitsJson(current, characters, scenes)
+  if (next !== null && next !== current) settings[OUTFITS_SETTING] = next
+}
+
 async function dispatch(channel: string, rawRequest: unknown): Promise<unknown> {
   const request = (rawRequest ?? {}) as Record<string, unknown>
 
@@ -706,6 +713,7 @@ async function dispatch(channel: string, rawRequest: unknown): Promise<unknown> 
   if (channel === 'chars:delete') {
     await mutateBrowserState((state) => {
       state.characters = state.characters.filter((item) => item.id !== request.id)
+      pruneBrowserOutfits(state.settings, [Number(request.id)], [])
     })
     return undefined
   }
@@ -1508,6 +1516,7 @@ async function mutateScenes(channel: string, request: Record<string, unknown>): 
     }
     if (channel === 'scenePresets:delete') {
       state.scenePresets = state.scenePresets.filter((item) => item.id !== request.id)
+      pruneBrowserOutfits(state.settings, [], state.scenes.filter((item) => item.presetId === request.id).map((item) => item.id))
       state.scenes = state.scenes.filter((item) => item.presetId !== request.id)
       return undefined
     }
@@ -1570,8 +1579,10 @@ async function mutateScenes(channel: string, request: Record<string, unknown>): 
       state.scenes.push({ ...structuredClone(source), id, name: `${source.name} copy` })
       return { id }
     }
-    if (channel === 'scenes:delete')
+    if (channel === 'scenes:delete') {
       state.scenes = state.scenes.filter((item) => item.id !== request.id)
+      pruneBrowserOutfits(state.settings, [], [Number(request.id)])
+    }
     if (channel === 'scenes:reorder')
       state.scenes = reorderByIds(state.scenes, request.ids as number[])
     if (channel === 'scenes:setReserveAll')
@@ -1620,8 +1631,10 @@ async function mutateScenes(channel: string, request: Record<string, unknown>): 
         .forEach((item) => {
           item.presetId = Number(request.presetId)
         })
-    if (channel === 'scenes:bulkDelete')
+    if (channel === 'scenes:bulkDelete') {
       state.scenes = state.scenes.filter((item) => !(request.ids as number[]).includes(item.id))
+      pruneBrowserOutfits(state.settings, [], request.ids as number[])
+    }
     if (channel === 'scenes:bulkSetResolution')
       state.scenes
         .filter((item) => (request.ids as number[]).includes(item.id))

@@ -85,6 +85,8 @@ export interface RefAddFromRequest {
 }
 
 export interface GenerationRequest {
+  /** Scene planning only. Removed before queue execution. */
+  outfitRequest?: import('./character-outfits').OutfitRequest
   prompt: string
   /** Optional NAIS2-style split prompt parts. prompt is still the merged send text. */
   promptParts?: PromptParts

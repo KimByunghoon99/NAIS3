@@ -11,8 +11,15 @@ import {
   importNais,
   restoreBackupDatabase
 } from '../src/main/backup/repo'
+import { getSetting, setSetting } from '../src/main/db/settings'
+import {
+  convertOutfitProfile,
+  OUTFITS_SETTING,
+  parseOutfitBundle
+} from '../src/shared/character-outfits'
+import { deleteCharacter, createCharacter } from '../src/main/characters/repo'
 import { sceneEvents } from '../src/main/scenes/events'
-import { createPreset, createScene, listScenes } from '../src/main/scenes/repo'
+import { createPreset, createScene, deleteScene, listScenes } from '../src/main/scenes/repo'
 
 const environment = vi.hoisted(() => ({ directory: '' }))
 vi.mock('electron', () => ({
@@ -75,6 +82,36 @@ afterEach(() => {
 })
 
 describe('backup restore keeps generation history linked to scenes', () => {
+  it('keeps outfit references for identical rows and clears settings for replaced or deleted rows', () => {
+    const character = createCharacter('Character', null)
+    const profile = convertOutfitProfile({ prompt: 'blue blouse', negativePrompt: '' })
+    profile.sceneOverrides[sceneA] = { slots: { top: { action: 'keep' } } }
+    setSetting(
+      OUTFITS_SETTING,
+      JSON.stringify({
+        version: 1,
+        characters: { [character]: profile },
+        scenes: {
+          [sceneA]: { framing: 'upper', situation: 'sports' },
+          [sceneB]: { framing: 'full', situation: 'default' }
+        }
+      })
+    )
+    const read = () => parseOutfitBundle(JSON.parse(getSetting(OUTFITS_SETTING)!))
+    const { database } = captureBackupDatabase()
+    restoreBackupDatabase(database)
+    expect(read().characters[character].sceneOverrides[sceneA]).toBeDefined()
+    database.tables.gen_scenes!.find((item) => item.id === sceneA)!.created_at =
+      '2000-01-01 00:00:00'
+    restoreBackupDatabase(database)
+    expect(read().characters[character].sceneOverrides[sceneA]).toBeUndefined()
+    expect(read().scenes[sceneA]).toBeUndefined()
+    expect(read().scenes[sceneB]).toBeDefined()
+    deleteScene(sceneB)
+    deleteCharacter(character)
+    expect(read()).toEqual({ version: 1, characters: {}, scenes: {} })
+  })
+
   it('re-links every image when the same data is restored', () => {
     const before = sceneSummary()
     expect(before.map((scene) => scene.imageCount)).toEqual([3, 1])

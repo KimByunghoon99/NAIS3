@@ -45,7 +45,7 @@ function tagKey(text: string): string | null {
   return !inner || /[,{}\[\]]|::/.test(inner) ? null : normalize(inner)
 }
 
-function parseTags(prompt: string): TagChunk[] | null {
+export function parseTags(prompt: string): TagChunk[] | null {
   // Fragments, alternatives, escaped punctuation and comment lines need expansion
   // before individual tags can be classified.
   if (/[<>|\\]/.test(prompt) || /(^|\n)\s*#/.test(prompt)) return null
@@ -130,11 +130,15 @@ function cleanTags(
 }
 
 /** Match against the original prompt and preserve the spelling and weights of retained tags. */
-export function applyPromptRules(prompt: string, rules: readonly PromptRule[]): PromptRuleResult {
+export function applyPromptRules(
+  prompt: string,
+  rules: readonly PromptRule[],
+  context = ''
+): PromptRuleResult {
   if (!rules.length) return { prompt, removed: [], matchedRuleIds: [] }
   const tags = parseTags(prompt)
   if (!tags) return { prompt, removed: [], matchedRuleIds: [] }
-  const matched = matchRules(tags, rules)
+  const matched = matchRules([...tags, ...(parseTags(context) ?? [])], rules)
   return {
     ...cleanTags(prompt, tags, new Set(matched.flatMap((rule) => rule.remove.map(normalize)))),
     matchedRuleIds: matched.map((rule) => rule.id)

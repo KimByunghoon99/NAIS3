@@ -1,3 +1,4 @@
+import { pruneStoredOutfits } from '../db/outfit-settings'
 import { BrowserWindow } from 'electron'
 import { showOpenDialog } from '../dialogs'
 import { readFileSync } from 'fs'
@@ -127,7 +128,11 @@ export function updateCharacter(id: number, input: CharacterCardPatch): void {
 }
 
 export function deleteCharacter(id: number): void {
-  getDb().prepare('DELETE FROM character_prompts WHERE id = ?').run(id)
+  const db = getDb()
+  db.transaction(() => {
+    db.prepare('DELETE FROM character_prompts WHERE id = ?').run(id)
+    pruneStoredOutfits([id], [])
+  })()
 }
 
 /** 카드 복제 — 썸네일 포함, enabled는 꺼서 (실수로 6명 초과 방지) */

@@ -8,6 +8,7 @@ import {
   normalizeAssetCode,
   readAssetTarget
 } from '../../shared/scene-assets'
+import { pruneStoredOutfits } from '../db/outfit-settings'
 import { planSceneReservations } from '../../shared/scene-request'
 import type { GenerationQueue } from '../queue/generation-queue'
 import type {
@@ -160,6 +161,7 @@ export function deletePreset(id: number): void {
   db.transaction(() => {
     db.prepare('DELETE FROM gen_scenes WHERE preset_id = ?').run(id)
     db.prepare('DELETE FROM scene_presets WHERE id = ?').run(id)
+    pruneStoredOutfits([], scenes.map((scene) => scene.id))
   })()
   sceneEvents.emit(
     'deleted',
@@ -302,7 +304,11 @@ export function updateScene(id: number, patch: Record<string, unknown>): void {
 }
 
 export function deleteScene(id: number): void {
-  getDb().prepare('DELETE FROM gen_scenes WHERE id = ?').run(id)
+  const db = getDb()
+  db.transaction(() => {
+    db.prepare('DELETE FROM gen_scenes WHERE id = ?').run(id)
+    pruneStoredOutfits([], [id])
+  })()
   sceneEvents.emit('deleted', [id])
 }
 
@@ -443,9 +449,11 @@ export function bulkMove(ids: number[], presetId: number): void {
 
 export function bulkDelete(ids: number[]): void {
   if (ids.length === 0) return
-  getDb()
-    .prepare(`DELETE FROM gen_scenes WHERE id IN (${placeholders(ids.length)})`)
-    .run(...ids)
+  const db = getDb()
+  db.transaction(() => {
+    db.prepare(`DELETE FROM gen_scenes WHERE id IN (${placeholders(ids.length)})`).run(...ids)
+    pruneStoredOutfits([], ids)
+  })()
   sceneEvents.emit('deleted', ids)
 }
 

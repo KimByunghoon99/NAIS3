@@ -46,6 +46,7 @@ import { cn } from '../lib/utils'
 import { ReserveCount } from './reserve-count'
 import { ProjectSwitcher } from './project-switcher'
 import { ProductionStatsDialog } from './production-stats-dialog'
+import { CharacterOutfitsDialog } from './character-outfits-dialog'
 import { SceneCastDialog } from './scene-cast-dialog'
 import { openMaskTargets } from '../stores/mask-targets-store'
 import { SceneDetail } from './scene-detail'
@@ -76,6 +77,16 @@ export function SceneMode(): React.JSX.Element {
   const selected = scenes.find((s) => s.id === selectedId) ?? null
   if (selected) return <SceneDetail scene={selected} />
   return <SceneGrid />
+}
+
+function OutfitManagerButton(): React.JSX.Element {
+  const t = useT()
+  const [open, setOpen] = useState(false)
+  return <>
+    <button type="button" className="h-8 rounded-md border border-line bg-paper px-2 text-sm hover:bg-surface-2"
+      onClick={() => setOpen(true)}>{t('ui.outfitsTitle')}</button>
+    {open && <CharacterOutfitsDialog onClose={() => setOpen(false)} />}
+  </>
 }
 
 /** NAIS2식 프리셋 드롭다운 — 현재 프리셋 표시 + 전환/추가/이름변경/삭제 */
@@ -423,6 +434,7 @@ function SceneGrid(): React.JSX.Element {
         <ProjectSwitcher />
         <ProductionStatsDialog />
         <PresetDropdown />
+        <OutfitManagerButton />
         <CastSelector />
         <div className="mx-1 h-5 w-px bg-line" />
         <IconBtn icon={<FileDown size={16} />} tip={t('ui.exportJson')} onClick={exportJson} />
