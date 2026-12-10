@@ -1,4 +1,4 @@
-import { automaticScene, composeOutfit } from './character-outfits'
+import { automaticScene, composeOutfit, convertOutfitProfile } from './character-outfits'
 import type { GenerationRequest, Scene, SceneReservation } from './types'
 
 export function appendPrompt(base: string, add: string): string {
@@ -14,16 +14,16 @@ export function applySceneRequest(
   scene: Pick<Scene, 'id' | 'prompt' | 'negativePrompt' | 'width' | 'height'>
 ): GenerationRequest {
   const { outfitRequest, ...request } = base
+  const sceneOutfit = outfitRequest?.scenes[scene.id] ?? automaticScene
   const characterPrompts = outfitRequest
     ? base.characterPrompts.map((character, index) => {
-        const profile = outfitRequest.profiles[index]
+        const profile =
+          outfitRequest.profiles[index] ??
+          (sceneOutfit.outfitMode && sceneOutfit.outfitMode !== 'auto'
+            ? convertOutfitProfile(character)
+            : null)
         if (!profile) return character
-        const result = composeOutfit(
-          profile,
-          outfitRequest.scenes[scene.id] ?? automaticScene,
-          scene.id,
-          scene.prompt
-        )
+        const result = composeOutfit(profile, sceneOutfit, scene.id, scene.prompt)
         return {
           ...character,
           prompt: result.positive.prompt,

@@ -148,7 +148,8 @@ function buildCastRequest(cast: SceneCast | null, outfits: OutfitBundle): Genera
     width: src ? src.width : base.width,
     height: src ? src.height : base.height,
     characterPrompts,
-    ...(profiles.some(Boolean) ? { outfitRequest: { profiles, scenes: outfits.scenes } } : {}),
+    ...(profiles.some(Boolean) || Object.keys(outfits.scenes).length
+      ? { outfitRequest: { profiles, scenes: outfits.scenes } } : {}),
     // 출연 예약이면 바이브/캐릭레퍼도 출연 것으로 (빈 배열 = 없이 생성)
     ...(cast ? { vibeIds: cast.vibeIds, charRefIds: cast.charRefIds } : {}),
     source: src

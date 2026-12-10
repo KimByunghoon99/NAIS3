@@ -40,6 +40,7 @@ import { toast } from '../stores/toast-store'
 import { askConfirm, askText } from '../stores/dialog-store'
 import { FolderListView } from './folder-list-view'
 import { CharacterPositionEditor, CharacterPositionPanel } from './character-position-editor'
+import { CharacterOutfitsDialog } from './character-outfits-dialog'
 import { PromptEditor } from './prompt-editor'
 import { CharacterPromptEditor } from './character-prompt-editor'
 import { ContextMenuItem, ContextMenuSeparator } from './ui/context-menu'
@@ -110,6 +111,7 @@ export function CharacterOverlay(): React.JSX.Element {
   const [search, setSearch] = useState('')
   const [expandedId, setExpandedId] = useState<number | null>(null)
   // 편집/랜덤 후보 모드 — 클릭=토글, Shift=구간, Ctrl+A=현재 목록 전체
+  const [outfitCharacterId, setOutfitCharacterId] = useState<number | null>(null)
   const [selectionMode, setSelectionMode] = useState<'edit' | 'random' | null>(null)
   const editMode = selectionMode === 'edit'
   const randomMode = selectionMode === 'random'
@@ -399,6 +401,9 @@ export function CharacterOverlay(): React.JSX.Element {
           <Trash2 size={14} />
         </Button>
       </div>
+      <Button size="sm" className="self-start" onClick={() => setOutfitCharacterId(char.id)}>
+        {t('ui.outfitCardSlots')}
+      </Button>
       <CharacterPromptEditor
         card={char}
         model={model}
@@ -687,6 +692,10 @@ export function CharacterOverlay(): React.JSX.Element {
           onClose={() => setBulkPromptOpen(false)}
         />
       )}
+
+      {outfitCharacterId !== null && <CharacterOutfitsDialog
+        initialCharacterId={outfitCharacterId} onClose={() => setOutfitCharacterId(null)}
+      />}
 
       {hoverPreview &&
         createPortal(

@@ -6,6 +6,9 @@ import {
   emptyOutfitTags,
   emptyOutfits,
   FRAMINGS,
+  OUTFIT_CATEGORIES,
+  outfitCategory,
+  type OutfitCategory,
   parseOutfitBundle,
   SITUATIONS,
   SLOT_DEFAULTS,
@@ -32,7 +35,13 @@ const group = 'space-y-2 rounded-md border border-line bg-surface-2 p-3'
 const states = ['autoIncluded', 'autoExcluded', 'keep', 'exclude', 'replace'] as const
 const newId = (): string => crypto.randomUUID()
 
-export function CharacterOutfitsDialog({ onClose }: { onClose: () => void }): React.JSX.Element {
+export function CharacterOutfitsDialog({
+  onClose,
+  initialCharacterId
+}: {
+  onClose: () => void
+  initialCharacterId?: number
+}): React.JSX.Element {
   const t = useT()
   const baseRequest = useGenerationStore((state) => state.request)
   const characters = useCharactersStore((state) => state.items)
@@ -44,13 +53,16 @@ export function CharacterOutfitsDialog({ onClose }: { onClose: () => void }): Re
   const [status, setStatus] = useState('')
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [characterId, setCharacterId] = useState(0)
+  const [characterId, setCharacterId] = useState(initialCharacterId ?? 0)
   const [scenePresetId, setScenePresetId] = useState(activePresetId)
   const [scenes, setScenes] = useState<Scene[]>([])
   const [sceneId, setSceneId] = useState(initialScene ?? 0)
   const [editingPreset, setEditingPreset] = useState('')
   const character = characters.find((item) => item.id === characterId) ?? characters[0]
-  const scene = scenes.find((item) => item.id === sceneId) ?? scenes[0]
+  const scene =
+    initialCharacterId === undefined
+      ? (scenes.find((item) => item.id === sceneId) ?? scenes[0])
+      : undefined
   const profile = character && bundle.characters[character.id]
   const sceneSettings = (scene && bundle.scenes[scene.id]) ?? automaticScene
   const preset = profile?.presets.find((item) => item.id === editingPreset) ?? profile?.presets[0]
@@ -64,7 +76,16 @@ export function CharacterOutfitsDialog({ onClose }: { onClose: () => void }): Re
     void loadOutfits()
       .then((stored) => {
         if (current) {
-          setBundle(stored)
+          const initial = useCharactersStore
+            .getState()
+            .items.find((item) => item.id === initialCharacterId)
+          if (initial && !stored.characters[initial.id]) {
+            setBundle({
+              ...stored,
+              characters: { ...stored.characters, [initial.id]: convertOutfitProfile(initial) }
+            })
+            setDirty(true)
+          } else setBundle(stored)
           setReady(true)
         }
       })
@@ -74,10 +95,11 @@ export function CharacterOutfitsDialog({ onClose }: { onClose: () => void }): Re
     return () => {
       current = false
     }
-  }, [])
+  }, [initialCharacterId])
 
   useEffect(() => {
     let current = true
+    if (initialCharacterId !== undefined) return
     setScenes([])
     void window.nais
       .invoke('scenes:list', { presetId: scenePresetId })
@@ -90,7 +112,7 @@ export function CharacterOutfitsDialog({ onClose }: { onClose: () => void }): Re
     return () => {
       current = false
     }
-  }, [scenePresetId])
+  }, [initialCharacterId, scenePresetId])
 
   function change(next: OutfitBundle): void {
     setBundle(next)
@@ -221,6 +243,7 @@ export function CharacterOutfitsDialog({ onClose }: { onClose: () => void }): Re
               {t('ui.outfitCharacter')}
               <select
                 className={field}
+                disabled={initialCharacterId !== undefined}
                 value={character?.id ?? ''}
                 onChange={(e) => {
                   setCharacterId(Number(e.target.value))
@@ -235,38 +258,42 @@ export function CharacterOutfitsDialog({ onClose }: { onClose: () => void }): Re
                 ))}
               </select>
             </label>
-            <label className="grid gap-1">
-              {t('ui.outfitSceneSet')}
-              <select
-                className={field}
-                value={scenePresetId}
-                onChange={(e) => {
-                  setScenePresetId(Number(e.target.value))
-                  setSceneId(0)
-                }}
-              >
-                {presets.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="grid gap-1">
-              {t('ui.outfitScene')}
-              <select
-                className={field}
-                value={scene?.id ?? ''}
-                onChange={(e) => setSceneId(Number(e.target.value))}
-              >
-                {!scenes.length && <option value="">{t('ui.outfitNoScenes')}</option>}
-                {scenes.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {initialCharacterId === undefined && (
+              <>
+                <label className="grid gap-1">
+                  {t('ui.outfitSceneSet')}
+                  <select
+                    className={field}
+                    value={scenePresetId}
+                    onChange={(e) => {
+                      setScenePresetId(Number(e.target.value))
+                      setSceneId(0)
+                    }}
+                  >
+                    {presets.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="grid gap-1">
+                  {t('ui.outfitScene')}
+                  <select
+                    className={field}
+                    value={scene?.id ?? ''}
+                    onChange={(e) => setSceneId(Number(e.target.value))}
+                  >
+                    {!scenes.length && <option value="">{t('ui.outfitNoScenes')}</option>}
+                    {scenes.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
             <Button
               size="sm"
               disabled={!character || !!profile}
@@ -293,7 +320,10 @@ export function CharacterOutfitsDialog({ onClose }: { onClose: () => void }): Re
           </div>
           {scene && (
             <div className={group}>
-              <div className="font-medium">{t('ui.outfitSharedScene')}</div>
+              <div className="font-medium">
+                {t('ui.outfitSharedScene')} ·{' '}
+                {t(`ui.outfitMode.${sceneSettings.outfitMode ?? 'auto'}`)}
+              </div>
               <div className="flex flex-wrap gap-3">
                 <label className="grid gap-1">
                   {t('ui.outfitFraming')}
@@ -450,6 +480,29 @@ export function CharacterOutfitsDialog({ onClose }: { onClose: () => void }): Re
                           />
                         </label>
                         <label className="grid gap-1">
+                          {t('ui.outfitCategory')}
+                          <select
+                            className={field}
+                            value={outfitCategory(slot)}
+                            onChange={(e) =>
+                              setProfile({
+                                ...profile,
+                                slots: profile.slots.map((item) =>
+                                  item.id === slot.id
+                                    ? { ...item, category: e.target.value as OutfitCategory }
+                                    : item
+                                )
+                              })
+                            }
+                          >
+                            {OUTFIT_CATEGORIES.map((category) => (
+                              <option key={category} value={category}>
+                                {t(`ui.outfitCategory.${category}`)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="grid gap-1">
                           {t('ui.outfitVisibleFrom')}
                           <select
                             className={field}
@@ -539,7 +592,7 @@ export function CharacterOutfitsDialog({ onClose }: { onClose: () => void }): Re
                         <label className="flex items-center gap-1.5">
                           <input
                             type="checkbox"
-                            disabled={!scene}
+                            disabled={!scene || state === 'sceneExcluded'}
                             checked={included}
                             onChange={(e) =>
                               overrideSlot(slot.id, {
@@ -555,7 +608,7 @@ export function CharacterOutfitsDialog({ onClose }: { onClose: () => void }): Re
                         <select
                           className={field}
                           aria-label={`${slotLabel(slot.id, slot.name)} · ${t('ui.outfitSceneOverride')}`}
-                          disabled={!scene}
+                          disabled={!scene || state === 'sceneExcluded'}
                           value={overrides?.slots[slot.id]?.action ?? 'auto'}
                           onChange={(e) => {
                             const value = e.target.value
@@ -574,9 +627,15 @@ export function CharacterOutfitsDialog({ onClose }: { onClose: () => void }): Re
                           ))}
                         </select>
                       </div>
-                      {state === 'autoExcluded' && (
+                      {(state === 'autoExcluded' || state === 'sceneExcluded') && (
                         <div className="break-words text-xs text-muted">
-                          {t('ui.outfitOutOfFrame')} · {frameLabel(slot.visibleFrom)}
+                          {state === 'sceneExcluded' ? (
+                            t(`ui.outfitModeHelp.${sceneSettings.outfitMode ?? 'auto'}`)
+                          ) : (
+                            <>
+                              {t('ui.outfitOutOfFrame')} · {frameLabel(slot.visibleFrom)}
+                            </>
+                          )}
                           {tags.positive && <div>+ {tags.positive}</div>}
                           {tags.negative && <div>− {tags.negative}</div>}
                         </div>

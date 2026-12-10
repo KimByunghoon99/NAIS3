@@ -8,6 +8,11 @@ import type { CharacterPromptInput } from './types'
 
 export const OUTFITS_SETTING = 'scene_character_outfits_v1'
 export const FRAMINGS = ['face', 'upper', 'thighs', 'full'] as const
+export const SCENE_OUTFIT_MODES = ['auto', 'allNude', 'nude', 'upper', 'aboveKnee'] as const
+export const OUTFIT_CATEGORIES = ['clothing', 'bottom', 'shoes', 'accessory'] as const
+export type SceneOutfitMode = (typeof SCENE_OUTFIT_MODES)[number]
+export type OutfitCategory = (typeof OUTFIT_CATEGORIES)[number]
+
 export const SITUATIONS = ['default', 'sports', 'swim', 'sleep'] as const
 export const SLOT_DEFAULTS = [
   ['top', 'upper'],
@@ -25,6 +30,7 @@ export interface OutfitSlot {
   id: string
   name: string
   visibleFrom: Framing
+  category?: OutfitCategory
 }
 export interface OutfitTags {
   positive: string
@@ -51,6 +57,7 @@ export interface OutfitProfile {
 export interface OutfitScene {
   framing: 'auto' | Framing
   situation: Situation
+  outfitMode?: SceneOutfitMode
 }
 export interface OutfitBundle {
   version: 1
@@ -133,6 +140,28 @@ function join(...parts: string[]): string {
     }, '')
 }
 
+export function outfitCategory(slot: OutfitSlot): OutfitCategory {
+  return (
+    slot.category ??
+    (slot.id === 'bottom' || slot.id === 'shoes' || slot.id === 'accessory' ? slot.id : 'clothing')
+  )
+}
+
+function excludedByScene(mode: SceneOutfitMode, category: OutfitCategory): boolean {
+  switch (mode) {
+    case 'allNude':
+      return true
+    case 'nude':
+      return category !== 'accessory'
+    case 'upper':
+      return category === 'bottom' || category === 'shoes'
+    case 'aboveKnee':
+      return category === 'shoes'
+    case 'auto':
+      return false
+  }
+}
+
 export function composeOutfit(
   profile: OutfitProfile,
   scene: OutfitScene,
@@ -153,15 +182,23 @@ export function composeOutfit(
           Object.values(chosen.slots).some((tags) => tags.positive.trim() || tags.negative.trim())
         ? chosen
         : fallback
+  const mode = scene.outfitMode ?? 'auto'
   const slotOverrides: Partial<Record<string, SlotOverride>> = override?.slots ?? {}
   const rows = profile.slots.map((slot) => {
     const manual = slotOverrides[slot.id]
     const tags =
       manual?.action === 'replace' ? manual.tags : (preset?.slots[slot.id] ?? emptyOutfitTags)
-    const hidden = FRAMINGS.indexOf(framing) < FRAMINGS.indexOf(slot.visibleFrom)
-    const automaticState = hidden ? 'autoExcluded' : 'autoIncluded'
-    const state: SlotOverride['action'] | typeof automaticState = manual?.action ?? automaticState
-    return { slot, tags, state, included: manual ? manual.action !== 'exclude' : !hidden }
+    const sceneExcluded = excludedByScene(mode, outfitCategory(slot))
+    const hidden = mode === 'auto' && FRAMINGS.indexOf(framing) < FRAMINGS.indexOf(slot.visibleFrom)
+    const automaticState =
+      hidden || sceneExcluded ? ('autoExcluded' as const) : ('autoIncluded' as const)
+    const state = sceneExcluded ? ('sceneExcluded' as const) : (manual?.action ?? automaticState)
+    return {
+      slot,
+      tags,
+      state,
+      included: !sceneExcluded && (manual ? manual.action !== 'exclude' : !hidden)
+    }
   })
   const included = rows.filter((row) => row.included)
   const positive = applyPromptRules(
@@ -235,7 +272,9 @@ function profile(value: unknown): boolean {
       !id(slot.id) ||
       slotIds.has(slot.id) ||
       !name(slot.name) ||
-      !framing(slot.visibleFrom)
+      !framing(slot.visibleFrom) ||
+      (slot.category !== undefined &&
+        !OUTFIT_CATEGORIES.some((category) => category === slot.category))
     )
       return false
     slotIds.add(slot.id)
@@ -290,7 +329,8 @@ export function parseOutfitBundle(raw: unknown): OutfitBundle {
         localId(key) &&
         isObject(row) &&
         (row.framing === 'auto' || framing(row.framing)) &&
-        situation(row.situation)
+        situation(row.situation) &&
+        (row.outfitMode === undefined || SCENE_OUTFIT_MODES.some((mode) => mode === row.outfitMode))
     )
   )
     throw new Error('Invalid outfit bundle')

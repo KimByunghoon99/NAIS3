@@ -129,6 +129,51 @@ describe('character outfit synthesis', () => {
     expect(applySceneRequest(legacy, scenes[0]).characterPrompts).toBe(legacy.characterPrompts)
   })
 
+  it.each([
+    ['allNude', []],
+    ['nude', ['accessory', 'customAccessory']],
+    ['upper', ['top', 'belt', 'hosiery', 'accessory', 'customAccessory']],
+    ['aboveKnee', ['top', 'bottom', 'belt', 'hosiery', 'accessory', 'customAccessory']]
+  ] as const)(
+    'applies %s as a shared scene rule independent of framing and manual keep',
+    (outfitMode, expected) => {
+      const profile = convertOutfitProfile(character)
+      profile.slots.push({
+        id: 'customAccessory',
+        name: 'Watch',
+        category: 'accessory',
+        visibleFrom: 'full'
+      })
+      const ids = ['top', 'bottom', 'belt', 'hosiery', 'shoes', 'accessory', 'customAccessory']
+      profile.presets[0].slots = Object.fromEntries(
+        ids.map((id) => [id, { positive: id, negative: id + ' uc' }])
+      )
+      profile.sceneOverrides[1] = { slots: { shoes: { action: 'keep' } } }
+      const view = composeOutfit(profile, { ...automaticScene, outfitMode }, 1, 'close-up')
+      expect(
+        view.rows.filter((row) => row.included && row.tags.positive).map((row) => row.slot.id)
+      ).toEqual(expected)
+      expect(view.rows.find((row) => row.slot.id === 'shoes')?.state).toBe('sceneExcluded')
+      expect(view.positive.prompt).not.toContain('shoes')
+      expect(view.negative.prompt).not.toContain('shoes uc')
+    }
+  )
+
+  it('uses a shared exclusion for an unconverted character while leaving its source untouched', () => {
+    const request = {
+      prompt: '',
+      negativePrompt: '',
+      characterPrompts: [character],
+      outfitRequest: {
+        profiles: [null],
+        scenes: { 1: { ...automaticScene, outfitMode: 'allNude' } }
+      }
+    } as GenerationRequest
+    const result = applySceneRequest(request, scene(1, 'full body'))
+    expect(result.characterPrompts[0].prompt).toBe('silver hair, 2::a, b::')
+    expect(character.prompt).toContain('boots')
+  })
+
   it('round-trips settings and rejects invalid slot and preset references', () => {
     const profile = convertOutfitProfile(character)
     const bundle = { version: 1, characters: { 1: profile }, scenes: { 2: automaticScene } }

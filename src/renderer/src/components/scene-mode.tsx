@@ -46,6 +46,7 @@ import { cn } from '../lib/utils'
 import { ReserveCount } from './reserve-count'
 import { ProjectSwitcher } from './project-switcher'
 import { ProductionStatsDialog } from './production-stats-dialog'
+import { SceneOutfitModeDialog } from './scene-outfit-mode-dialog'
 import { CharacterOutfitsDialog } from './character-outfits-dialog'
 import { SceneCastDialog } from './scene-cast-dialog'
 import { openMaskTargets } from '../stores/mask-targets-store'
@@ -662,6 +663,7 @@ function BulkBar(): React.JSX.Element {
       setPicking(false)
     }
   }
+  const [outfitSceneIds, setOutfitSceneIds] = useState<number[] | null>(null)
 
   const n = selection.size
   const disabled = n === 0
@@ -716,6 +718,11 @@ function BulkBar(): React.JSX.Element {
         {t('ui.clear')}
       </Button>
       <div className="mx-1 h-4 w-px bg-line" />
+
+      <Button size="sm" disabled={disabled} onClick={() => setOutfitSceneIds([...selection])}>
+        {t('ui.outfitBulk')}
+      </Button>
+      {outfitSceneIds && <SceneOutfitModeDialog sceneIds={outfitSceneIds} onClose={() => setOutfitSceneIds(null)} />}
 
       {/* 선택 씬만 예약 증감 — 단위·대상 출연은 카드의 +/-와 동일 */}
       <div className="flex items-center gap-0.5 rounded-full border border-line bg-paper p-0.5">
