@@ -1,3 +1,4 @@
+import { validateSceneImageOwnerTargets, withSceneImageOwner } from '../../shared/scene-image-owner'
 import { sceneImageFilter } from './image-scope'
 import type { SceneImageOwner } from '../../shared/types'
 import { BrowserWindow } from 'electron'
@@ -570,6 +571,32 @@ export function deleteNonFavorites(sceneId: number, owner?: SceneImageOwner): nu
     }
   }
   return rows.length
+}
+
+export function assignSceneImageOwner(
+  { characterId, targets }: IpcInvokeMap['scenes:assignImageOwner']['req']
+): number {
+  validateSceneImageOwnerTargets(targets)
+  const db = getDb()
+  if (!Number.isSafeInteger(characterId) || characterId <= 0 ||
+    !db.prepare('SELECT 1 FROM character_prompts WHERE id = ?').get(characterId))
+    throw new Error('Unknown character')
+  const byId = db.prepare('SELECT id, payload_json FROM images WHERE id = ? AND scene_id IS NOT NULL')
+  const byCover = db.prepare('SELECT id, payload_json FROM images WHERE scene_id = ? AND file_path = ? ORDER BY id DESC LIMIT 1')
+  const update = db.prepare('UPDATE images SET payload_json = ? WHERE id = ?')
+  type Row = { id: number; payload_json: string }
+  return db.transaction(() => {
+    const rows = 'imageIds' in targets
+      ? targets.imageIds.map((id) => byId.get(id) as Row | undefined)
+      : targets.covers.map(({ sceneId, filePath }) => byCover.get(sceneId, filePath) as Row | undefined)
+    const seen = new Set<number>()
+    for (const row of rows) {
+      if (!row || seen.has(row.id)) continue
+      update.run(withSceneImageOwner(row.payload_json, characterId), row.id)
+      seen.add(row.id)
+    }
+    return seen.size
+  })()
 }
 
 export function pickSceneCovers(covers: { sceneId: number; filePath: string }[]): number {

@@ -3,7 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { closeDb, getDb, initDb } from '../src/main/db'
+import { createCharacter } from '../src/main/characters/repo'
 import {
+  assignSceneImageOwner,
   bulkClearFavorites,
   createPreset,
   createScene,
@@ -43,7 +45,11 @@ it('scopes covers, favorite counts, lists and bulk clearing to the primary chara
       },
       0
     )
-    image('unknown.webp', {}, 1)
+    const unknown = image(
+      'unknown.webp',
+      { nais3: { original: 'kept' }, parameters: { seed: 42 } },
+      1
+    )
     const a = { id: 11, legacyName: 'A', legacyPrompt: 'green hair' }
     const b = { id: 22, legacyName: 'B', legacyPrompt: 'blue hair' }
     expect(listScenes(presetId, a)[0]).toMatchObject({
@@ -63,6 +69,32 @@ it('scopes covers, favorite counts, lists and bulk clearing to the primary chara
     expect(sceneImages(sceneId, 10, 0, true, a).total).toBe(0)
     expect(sceneImages(sceneId, 10, 0, true, b).items.map(({ id }) => id)).toEqual([b1])
     expect(sceneImages(sceneId, 10, 0, true).total).toBe(2)
+    const c = createCharacter('C', null)
+    expect(
+      assignSceneImageOwner({ characterId: c, targets: { imageIds: [unknown, unknown] } })
+    ).toBe(1)
+    expect(sceneImages(sceneId, 10, 0, true, { id: c }).items[0]).toMatchObject({
+      id: unknown,
+      favorite: true
+    })
+    const payload = db
+      .prepare('SELECT payload_json FROM images WHERE id = ?')
+      .pluck()
+      .get(unknown) as string
+    expect(JSON.parse(payload)).toEqual({
+      nais3: { original: 'kept', sceneOwnerId: c },
+      parameters: { seed: 42 }
+    })
+    expect(
+      assignSceneImageOwner({
+        characterId: c,
+        targets: { covers: [{ sceneId, filePath: 'b.webp' }] }
+      })
+    ).toBe(1)
+    expect(sceneImages(sceneId, 10, 0, true, { id: c }).items.map(({ id }) => id)).toEqual([
+      unknown,
+      b1
+    ])
   } finally {
     closeDb()
     rmSync(testProfile.directory, { recursive: true, force: true })

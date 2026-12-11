@@ -46,11 +46,13 @@ import { cn } from '../lib/utils'
 import { ReserveCount } from './reserve-count'
 import { ProjectSwitcher } from './project-switcher'
 import { ProductionStatsDialog } from './production-stats-dialog'
+import { AssignSceneImageOwnerDialog } from './assign-scene-image-owner-dialog'
 import { SceneSharedOutfitDialog } from './scene-shared-outfit-dialog'
 import { SceneOutfitModeDialog } from './scene-outfit-mode-dialog'
 import { CharacterOutfitsDialog } from './character-outfits-dialog'
 import { SceneCastDialog } from './scene-cast-dialog'
 import { openMaskTargets } from '../stores/mask-targets-store'
+import { useCharactersStore } from '../stores/characters-store'
 import { sceneOwnerFilter } from '../stores/scenes-store'
 import { SceneDetail } from './scene-detail'
 import { SceneAssetOverview } from './scene-asset-overview'
@@ -356,13 +358,19 @@ function IconBtn({
 // 씬 그리드 스크롤 위치 — 다른 페이지/씬 상세를 다녀와도 위치 복원 (언마운트돼도 유지)
 let savedGridScroll = 0
 
-function AllSceneImagesToggle(): React.JSX.Element {
+function SceneCharacterCollection(): React.JSX.Element {
   const t = useT()
-  const show = useScenesStore((state) => state.showAllImages)
-  const setShow = useScenesStore((state) => state.setShowAllImages)
-  return <label className="flex items-center gap-1 whitespace-nowrap px-1 text-xs text-muted">
-    <input type="checkbox" checked={show} onChange={(event) => setShow(event.target.checked)} />
-    {t('ui.sceneAllCharacterImages')}
+  const id = useScenesStore((state) => state.galleryCharacterId)
+  const select = useScenesStore((state) => state.setGalleryCharacterId)
+  const cards = useCharactersStore((state) => state.items)
+  const chosen = cards.find((card) => card.id === id)
+  return <label className="flex items-center gap-1 whitespace-nowrap text-xs text-muted">
+    {t('ui.sceneCharacterCollection')}
+    <select className="min-w-28 max-w-44 rounded border border-line bg-paper p-1 text-ink"
+      value={chosen?.id ?? ''} onChange={(event) => select(Number(event.target.value) || null)}>
+      <option value="">{t('ui.sceneAllCharacterImages')}</option>
+      {cards.map((card) => <option key={card.id} value={card.id}>{card.name || t('ui.unnamed')}</option>)}
+    </select>
   </label>
 }
 
@@ -450,7 +458,6 @@ function SceneGrid(): React.JSX.Element {
         <PresetDropdown />
         <OutfitManagerButton />
         <CastSelector />
-        <AllSceneImagesToggle />
         <div className="mx-1 h-5 w-px bg-line" />
         <IconBtn icon={<FileDown size={16} />} tip={t('ui.exportJson')} onClick={exportJson} />
         <IconBtn icon={<FileUp size={16} />} tip={t('ui.importJson')} onClick={importJson} />
@@ -661,6 +668,7 @@ function BulkBar(): React.JSX.Element {
   const t = useT()
 
   const [picking, setPicking] = useState(false)
+  const [assignCovers, setAssignCovers] = useState<{ sceneId: number; filePath: string }[] | null>(null)
   async function pickCovers(): Promise<void> {
     const { scenes, load } = useScenesStore.getState()
     const covers = scenes
@@ -693,6 +701,7 @@ function BulkBar(): React.JSX.Element {
 
   return (
     <div className="flex flex-wrap items-center gap-1.5 border-b border-line bg-surface-2 px-3 py-2 text-[13px]">
+      <SceneCharacterCollection />
       <span className="font-medium text-ink">{t('ui.valueSelected', n)}</span>
       <Button size="sm" variant="ghost" onClick={selectAll}>
         {t('ui.selectAll')}
@@ -714,6 +723,15 @@ function BulkBar(): React.JSX.Element {
       >
         {t('ui.pickSceneCovers')}
       </Button>
+      <Button size="sm" variant="ghost" disabled={disabled} onClick={() => {
+        const covers = useScenesStore.getState().scenes
+          .filter((scene) => selection.has(scene.id) && scene.thumbnailPath)
+          .map((scene) => ({ sceneId: scene.id, filePath: scene.thumbnailPath }))
+        if (covers.length) setAssignCovers(covers)
+        else toast(t('ui.sceneOwnerNoTargets'), 'info')
+      }}>{t('ui.sceneAssignCoverOwner')}</Button>
+      {assignCovers && <AssignSceneImageOwnerDialog targets={{ covers: assignCovers }}
+        onClose={() => setAssignCovers(null)} onAssigned={() => void useScenesStore.getState().load()} />}
       <Button
         size="sm"
         variant="ghost"

@@ -75,8 +75,8 @@ interface ScenesState {
   casts: SceneCast[]
   activeCastId: string
   setActiveCast: (id: string) => void
-  showAllImages: boolean
-  setShowAllImages: (show: boolean) => void
+  galleryCharacterId: number | null
+  setGalleryCharacterId: (id: number | null) => void
   addCast: (data: Pick<SceneCast, 'name' | 'characterIds' | 'charRefIds' | 'vibeIds'>) => void
   updateCast: (id: string, patch: Partial<SceneCast>) => void
   removeCast: (id: string) => void
@@ -131,17 +131,16 @@ function resolveCharacters(cast: SceneCast | null): ReturnType<typeof enabledCha
 
 export function sceneOwnerFilter(): { owner?: SceneImageOwner } {
   const state = useScenesStore.getState()
-  if (state.showAllImages) return {}
-  const cast = state.casts.find(({ id }) => id === state.activeCastId) ?? null
-  const card = resolveCharacters(cast).find((item) => item.prompt.trim())
-  if (!card) return {}
+  if (state.galleryCharacterId === null) return {}
   const cards = useCharactersStore.getState().items
+  const card = cards.find(({ id }) => id === state.galleryCharacterId)
+  if (!card) return {}
   const name = card.name.trim()
   const prompt = card.prompt.trim()
   return { owner: {
     id: card.id,
     ...(name && cards.filter((item) => item.name.trim() === name).length === 1 ? { legacyName: name } : {}),
-    ...(cards.filter((item) => item.prompt.trim() === prompt).length === 1 ? { legacyPrompt: prompt } : {})
+    ...(prompt && cards.filter((item) => item.prompt.trim() === prompt).length === 1 ? { legacyPrompt: prompt } : {})
   } }
 }
 
@@ -259,9 +258,11 @@ export const useScenesStore = create<ScenesState>((set, get) => ({
     // 시퀀스 가드: 생성 중 scenes:changed가 연달아 오면 응답이 뒤섞여 옛 썸네일이 남을 수 있음
     const seq = ++loadSeq
     const presetId = get().activePresetId
-    const { items } = await window.nais.invoke('scenes:list', { presetId, ...sceneOwnerFilter() })
+    const ownerFilter = sceneOwnerFilter()
+    const { items } = await window.nais.invoke('scenes:list', { presetId, ...ownerFilter })
     void get().refreshReservedTotal() // 예약 총합(전 프리셋)도 함께 갱신
     if (seq !== loadSeq || get().activePresetId !== presetId) return // 더 최신 로드가 있으면 폐기
+    if (JSON.stringify(ownerFilter) !== JSON.stringify(sceneOwnerFilter())) return get().load()
     set({ scenes: items })
   },
   select: (selectedId) => {
@@ -589,15 +590,17 @@ export const useScenesStore = create<ScenesState>((set, get) => ({
   // ── 출연(Cast) ──────────────────────────────────────────
   casts: [],
   activeCastId: localStorage.getItem('scene_active_cast') ?? '',
-  showAllImages: false,
-  setShowAllImages: (showAllImages) => {
-    set({ showAllImages })
+  galleryCharacterId: Number(localStorage.getItem('scene_gallery_character')) || null,
+  setGalleryCharacterId: (galleryCharacterId) => {
+    if (galleryCharacterId === get().galleryCharacterId) return
+    set({ galleryCharacterId })
+    if (galleryCharacterId === null) localStorage.removeItem('scene_gallery_character')
+    else localStorage.setItem('scene_gallery_character', String(galleryCharacterId))
     reloadSceneGallery()
   },
   setActiveCast: (activeCastId) => {
-    set({ activeCastId, showAllImages: false })
+    set({ activeCastId })
     localStorage.setItem('scene_active_cast', activeCastId)
-    reloadSceneGallery()
   },
   addCast: (data) => {
     const cast: SceneCast = {
@@ -679,7 +682,6 @@ export async function loadCasts(): Promise<void> {
       const filled: SceneCast[] = []
       for (const c of casts) filled.push(c.color ? c : { ...c, color: nextCastColor(filled) })
       useScenesStore.setState({ casts: filled })
-      if (useScenesStore.getState().activeCastId) reloadSceneGallery()
     }
   } catch {
     // 깨진 저장값은 무시

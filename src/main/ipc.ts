@@ -128,6 +128,7 @@ import {
   bulkMove,
   bulkDelete,
   bulkSetResolution,
+  assignSceneImageOwner,
   bulkAdjustReserve,
   bulkClearFavorites,
   pickSceneCovers,
@@ -687,6 +688,7 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
   handle('scenes:bulkAdjustReserve', ({ ids, castId, delta }) => {
     bulkAdjustReserve(ids, castId, delta)
   })
+  handle('scenes:assignImageOwner', (request) => ({ assigned: assignSceneImageOwner(request) }))
   handle('scenes:pickCovers', ({ covers }) => ({ picked: pickSceneCovers(covers) }))
   handle('scenes:bulkClearFavorites', ({ ids, owner }) => {
     bulkClearFavorites(ids, owner)

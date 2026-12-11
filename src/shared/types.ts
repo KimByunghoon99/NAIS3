@@ -468,6 +468,10 @@ export interface Scene {
 /** 씬 상세의 생성 이미지 (페이지네이션 단위) */
 export type ImageReviewStatus = 'unreviewed' | 'picked' | 'candidate' | 'rejected'
 
+export type SceneImageOwnerTargets =
+  | { imageIds: number[] }
+  | { covers: { sceneId: number; filePath: string }[] }
+
 export interface SceneImageOwner {
   id: number
   legacyName?: string
@@ -927,6 +931,10 @@ export interface IpcInvokeMap {
   'scenes:bulkSetResolution': { req: { ids: number[]; width: number; height: number }; res: void }
   /** 선택 씬들의 해당 출연 예약을 delta만큼 증감 (최소 0). castId '' = 사이드바 */
   'scenes:bulkAdjustReserve': { req: { ids: number[]; castId: string; delta: number }; res: void }
+  'scenes:assignImageOwner': {
+    req: { characterId: number; targets: SceneImageOwnerTargets }
+    res: { assigned: number }
+  }
   'scenes:pickCovers': {
     req: { covers: { sceneId: number; filePath: string }[] }
     res: { picked: number }

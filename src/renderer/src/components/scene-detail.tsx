@@ -11,6 +11,7 @@ import { askConfirm } from '../stores/dialog-store'
 import { toast } from '../stores/toast-store'
 import { cn } from '../lib/utils'
 import { ImageContextMenu } from './image-context-menu'
+import { AssignSceneImageOwnerDialog } from './assign-scene-image-owner-dialog'
 import { Lightbox, REVIEW_STATUS_LABELS } from './lightbox'
 import type { ReviewShortcutAction } from '../stores/shortcuts-store'
 import { regenerateFromImage } from '../stores/regenerate'
@@ -65,6 +66,18 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
   const sentinelRef = useRef<HTMLDivElement>(null)
   const [cols, setCols] = useState(3)
   const [lightboxIdx, setLightboxIdx] = useState(-1)
+  const [assignMode, setAssignMode] = useState(false)
+  const [assignSelection, setAssignSelection] = useState<Set<number>>(new Set())
+  const [assignIds, setAssignIds] = useState<number[] | null>(null)
+  const selectedImageIds = images.filter((image) => assignSelection.has(image.id)).map((image) => image.id)
+  function toggleAssignmentImage(id: number): void {
+    setAssignSelection((previous) => {
+      const next = new Set(previous)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
   const reviewHistory = useRef<{ id: number; status: ImageReviewStatus }[]>([])
   const reviewing = useRef(false)
   useEffect(() => {
@@ -341,7 +354,7 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
           />
         </div>
 
-        <div className="mt-4 mb-2 flex items-center gap-2 text-[12px] text-muted">
+        <div className="mt-4 mb-2 flex flex-wrap items-center gap-2 text-[12px] text-muted">
           <span className="font-medium text-ink">{t('ui.generatedImages')}</span>
           <span>{t('ui.valueImages', imagesTotal.toLocaleString())}</span>
           <div className="flex-1" />
@@ -357,6 +370,14 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
             </Button>
           )}
           {window.nais.runtime !== 'browser' && scene.assetCode && <R2AssetUpload scene={scene} />}
+          <Button size="sm" variant="ghost" aria-pressed={assignMode} onClick={() => {
+            setAssignMode(!assignMode)
+            setAssignSelection(new Set())
+          }}>{t(assignMode ? 'ui.cancel' : 'ui.sceneOwnerSelectImages')}</Button>
+          {assignMode && <>
+            <Button size="sm" variant="ghost" disabled={!images.length} onClick={() => setAssignSelection(new Set(images.map(({ id }) => id)))}>{t('ui.sceneOwnerSelectLoaded')}</Button>
+            <Button size="sm" disabled={!selectedImageIds.length} onClick={() => setAssignIds(selectedImageIds)}>{t('ui.sceneAssignImageOwner')} ({selectedImageIds.length})</Button>
+          </>}
           {/* 즐겨찾기만 보기 (N4) */}
           <button
             onClick={() => setFavoritesOnly(!favoritesOnly)}
@@ -461,15 +482,18 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
                       e.dataTransfer.setData('nais/file-path', img.filePath)
                       e.dataTransfer.effectAllowed = 'copy'
                     }}
-                    onClick={() => setLightboxIdx(newTop ? i + 1 : i)}
+                    onClick={() => assignMode ? toggleAssignmentImage(img.id) : setLightboxIdx(newTop ? i + 1 : i)}
                     alt=""
                   />
+                  {assignMode && <input type="checkbox" aria-label={t('ui.sceneOwnerSelectImages')}
+                    checked={assignSelection.has(img.id)} onChange={() => toggleAssignmentImage(img.id)}
+                    className="absolute right-2 top-2 size-5" />}
                   {!img.favorite && img.reviewStatus && (
                     <span className="absolute bottom-1 left-1 rounded bg-black/65 px-1.5 py-0.5 text-[11px] text-white">
                       {t(REVIEW_STATUS_LABELS[img.reviewStatus])}
                     </span>
                   )}
-                  <button
+                  {!assignMode && <><button
                     className={cn(
                       'absolute left-1 top-1 grid size-6 place-items-center rounded-full backdrop-blur transition',
                       img.favorite
@@ -487,7 +511,7 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
                     title={t('ui.delete')}
                   >
                     <Trash2 size={13} />
-                  </button>
+                  </button></>}
                 </div>
               </ImageContextMenu>
             ))}
@@ -499,6 +523,12 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
         )}
       </div>
 
+      {assignIds && <AssignSceneImageOwnerDialog targets={{ imageIds: assignIds }}
+        onClose={() => setAssignIds(null)} onAssigned={() => {
+          setAssignSelection(new Set())
+          void useScenesStore.getState().load()
+          void loadImages(scene.id, true)
+        }} />}
       {lightboxIdx >= 0 && images[lightboxIdx] && (
         <Lightbox
           filePaths={images.map((i) => i.filePath)}

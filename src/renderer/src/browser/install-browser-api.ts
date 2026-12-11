@@ -2,6 +2,7 @@ import { markProjectR2Conflicts, planProjectOutfit } from '@shared/project-asset
 import { PROJECTS_SETTING, readProjectState } from '@shared/custom/project-bundle'
 import { readMaskDraft } from '@shared/mask-copy'
 import { base64ToBytes, decodeImageBase64 } from '../lib/decode-image'
+import { validateSceneImageOwnerTargets, withSceneImageOwner } from '@shared/scene-image-owner'
 import type { SceneImageOwner } from '@shared/types'
 import { OUTFITS_SETTING, pruneOutfitsJson } from '@shared/character-outfits'
 import type { NaisApi } from '../../../preload/index'
@@ -1654,6 +1655,24 @@ async function mutateScenes(channel: string, request: Record<string, unknown>): 
           item.reserves[castId] = Math.max(0, (item.reserves[castId] ?? 0) + Number(request.delta))
           item.reserveCount = Object.values(item.reserves).reduce((sum, value) => sum + value, 0)
         })
+    }
+    if (channel === 'scenes:assignImageOwner') {
+      const { characterId, targets } = request as IpcInvokeMap['scenes:assignImageOwner']['req']
+      validateSceneImageOwnerTargets(targets)
+      if (!state.characters.some((card) => card.id === characterId)) throw new Error('Unknown character')
+      const chosen = 'imageIds' in targets
+        ? targets.imageIds.map((id) => state.images.find((image) => image.id === id && image.sceneId != null))
+        : targets.covers.map(({ sceneId, filePath }) => state.images.reduce<BrowserImage | undefined>(
+          (latest, image) => image.sceneId === sceneId && image.filePath === filePath && (!latest || image.id > latest.id) ? image : latest,
+          undefined
+        ))
+      const assigned = new Set<number>()
+      for (const image of chosen) {
+        if (!image || assigned.has(image.id)) continue
+        image.payloadJson = withSceneImageOwner(image.payloadJson, characterId)
+        assigned.add(image.id)
+      }
+      return { assigned: assigned.size }
     }
     if (channel === 'scenes:pickCovers') {
       let picked = 0
