@@ -1,4 +1,10 @@
-import { automaticScene, composeOutfit, convertOutfitProfile } from './character-outfits'
+import {
+  automaticScene,
+  COMMON_LOCATION_TAGS,
+  composeOutfit,
+  convertOutfitProfile
+} from './character-outfits'
+import { parseTags, removePromptTags } from './custom/prompt-rules'
 import type { GenerationRequest, Scene, SceneReservation } from './types'
 
 export function appendPrompt(base: string, add: string): string {
@@ -15,6 +21,16 @@ export function applySceneRequest(
 ): GenerationRequest {
   const { outfitRequest, ...request } = base
   const sceneOutfit = outfitRequest?.scenes[scene.id] ?? automaticScene
+  const location = sceneOutfit.location
+  const remove = location
+    ? [
+        ...COMMON_LOCATION_TAGS,
+        ...location.remove,
+        ...(parseTags(location.prompt)?.flatMap(({ key }) => (key ? [key] : [])) ?? [])
+      ]
+    : []
+  const clean = (text: string): string => (location ? removePromptTags(text, remove) : text)
+  const scenePrompt = location ? appendPrompt(clean(scene.prompt), location.prompt) : scene.prompt
   const extra =
     sceneOutfit.extraCharacterId === undefined
       ? undefined
@@ -28,7 +44,7 @@ export function applySceneRequest(
             ? convertOutfitProfile(character)
             : null)
         if (!profile) return character
-        const result = composeOutfit(profile, sceneOutfit, scene.id, scene.prompt)
+        const result = composeOutfit(profile, sceneOutfit, scene.id, scenePrompt)
         return {
           ...character,
           prompt: result.positive.prompt,
@@ -36,14 +52,24 @@ export function applySceneRequest(
         }
       })
     : base.characterPrompts
+  const promptParts = base.promptParts && {
+    ...base.promptParts,
+    ...(location
+      ? { base: clean(base.promptParts.base), additional: clean(base.promptParts.additional) }
+      : {}),
+    detail: appendPrompt(clean(base.promptParts.detail), scenePrompt)
+  }
   return {
     ...request,
     characterPrompts,
-    prompt: appendPrompt(base.prompt, scene.prompt),
+    prompt:
+      location && promptParts
+        ? Object.values(promptParts)
+            .filter((part) => part.trim())
+            .join(', ')
+        : appendPrompt(clean(base.prompt), scenePrompt),
     negativePrompt: appendPrompt(base.negativePrompt, scene.negativePrompt),
-    promptParts: base.promptParts
-      ? { ...base.promptParts, detail: appendPrompt(base.promptParts.detail, scene.prompt) }
-      : undefined,
+    promptParts,
     width: base.source ? base.width : scene.width,
     height: base.source ? base.height : scene.height,
     sceneId: scene.id

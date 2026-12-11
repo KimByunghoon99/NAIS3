@@ -68,7 +68,12 @@ export function CharacterOutfitsDialog({
   const preset = profile?.presets.find((item) => item.id === editingPreset) ?? profile?.presets[0]
   const preview =
     profile && composeOutfit(profile, sceneSettings, scene?.id ?? 0, scene?.prompt ?? '')
-  const sceneRequest = scene ? applySceneRequest(baseRequest, scene) : baseRequest
+  const sceneRequest = scene
+    ? applySceneRequest(
+        { ...baseRequest, outfitRequest: { profiles: [], scenes: bundle.scenes } },
+        scene
+      )
+    : baseRequest
   const overrides = scene && profile?.sceneOverrides[scene.id]
 
   useEffect(() => {

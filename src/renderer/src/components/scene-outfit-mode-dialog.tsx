@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react'
-import { automaticScene, SCENE_OUTFIT_MODES, type SceneOutfitMode } from '@shared/character-outfits'
+import {
+  automaticScene,
+  COMMON_LOCATION_TAGS,
+  SCENE_OUTFIT_MODES,
+  type SceneOutfitMode
+} from '@shared/character-outfits'
 import { useT } from '../lib/i18n'
 import { loadOutfits, saveOutfits } from '../stores/outfits-store'
 import { useCharactersStore } from '../stores/characters-store'
@@ -13,11 +18,13 @@ export function SceneOutfitModeDialog({
   onClose
 }: {
   sceneIds: number[]
-  kind?: 'outfit' | 'character'
+  kind?: 'outfit' | 'character' | 'location'
   onClose: () => void
 }): React.JSX.Element {
   const t = useT()
   const characters = useCharactersStore((state) => state.items)
+  const [location, setLocation] = useState('')
+  const [locationRemove, setLocationRemove] = useState('')
   const [extra, setExtra] = useState('')
   const [mode, setMode] = useState<SceneOutfitMode | ''>('')
   const [ready, setReady] = useState(false)
@@ -32,6 +39,14 @@ export function SceneOutfitModeDialog({
         setMode(modes.size === 1 ? [...modes][0] : '')
         const extras = new Set(sceneIds.map((id) => bundle.scenes[id]?.extraCharacterId ?? 0))
         setExtra(extras.size === 1 ? String([...extras][0]) : '')
+        const locations = new Set(
+          sceneIds.map((id) => JSON.stringify(bundle.scenes[id]?.location ?? null))
+        )
+        if (locations.size === 1) {
+          const existing = bundle.scenes[sceneIds[0]]?.location
+          setLocation(existing?.prompt ?? '')
+          setLocationRemove(existing?.remove.join(', ') ?? '')
+        }
         setReady(true)
       })
       .catch(() => {
@@ -42,10 +57,29 @@ export function SceneOutfitModeDialog({
     }
   }, [sceneIds, t])
 
+  const title = {
+    outfit: 'ui.outfitBulk',
+    character: 'ui.sceneExtraCharacterBulk',
+    location: 'ui.sceneLocationBulk'
+  } as const
+  const help = {
+    outfit: 'ui.outfitBulkHelp',
+    character: 'ui.sceneExtraCharacterHelp',
+    location: 'ui.sceneLocationHelp'
+  } as const
+  const saved = {
+    outfit: 'ui.outfitBulkSaved',
+    character: 'ui.sceneExtraCharacterSaved',
+    location: 'ui.sceneLocationSaved'
+  } as const
   const canApply =
-    kind === 'outfit' ? !!mode : extra === '0' || characters.some(({ id }) => String(id) === extra)
-  async function apply(): Promise<void> {
-    if (!canApply || !sceneIds.length) return
+    kind === 'outfit'
+      ? !!mode
+      : kind === 'location'
+        ? !!location.trim()
+        : extra === '0' || characters.some(({ id }) => String(id) === extra)
+  async function apply(clearLocation = false): Promise<void> {
+    if ((!canApply && !clearLocation) || !sceneIds.length) return
     setSaving(true)
     try {
       const bundle = await loadOutfits()
@@ -53,18 +87,29 @@ export function SceneOutfitModeDialog({
       for (const id of sceneIds) {
         const settings = { ...(scenes[id] ?? automaticScene) }
         if (kind === 'outfit' && mode) settings.outfitMode = mode
-        else if (extra === '0') delete settings.extraCharacterId
-        else settings.extraCharacterId = Number(extra)
+        if (kind === 'character') {
+          if (extra === '0') delete settings.extraCharacterId
+          else settings.extraCharacterId = Number(extra)
+        }
+        if (kind === 'location') {
+          if (clearLocation) delete settings.location
+          else
+            settings.location = {
+              prompt: location.trim(),
+              remove: [
+                ...new Set(
+                  locationRemove
+                    .split(',')
+                    .map((tag) => tag.trim())
+                    .filter(Boolean)
+                )
+              ]
+            }
+        }
         scenes[id] = settings
       }
       await saveOutfits({ ...bundle, scenes })
-      toast(
-        t(
-          kind === 'outfit' ? 'ui.outfitBulkSaved' : 'ui.sceneExtraCharacterSaved',
-          sceneIds.length
-        ),
-        'success'
-      )
+      toast(t(saved[kind], sceneIds.length), 'success')
       onClose()
     } catch {
       toast(t('ui.outfitError'), 'error')
@@ -81,17 +126,34 @@ export function SceneOutfitModeDialog({
       }}
     >
       <DialogContent className="max-w-md p-4">
-        <DialogTitle>
-          {t(kind === 'outfit' ? 'ui.outfitBulk' : 'ui.sceneExtraCharacterBulk')}
-        </DialogTitle>
-        <DialogDescription>
-          {t(
-            kind === 'outfit' ? 'ui.outfitBulkHelp' : 'ui.sceneExtraCharacterHelp',
-            sceneIds.length
-          )}
-        </DialogDescription>
+        <DialogTitle>{t(title[kind])}</DialogTitle>
+        <DialogDescription>{t(help[kind], sceneIds.length)}</DialogDescription>
         <fieldset disabled={!ready || saving} className="my-3 space-y-1">
-          {kind === 'character' ? (
+          {kind === 'location' ? (
+            <>
+              <label className="grid gap-1">
+                {t('ui.sceneLocationPrompt')}
+                <input
+                  className="rounded border border-line bg-paper p-2 text-ink"
+                  value={location}
+                  onChange={(event) => setLocation(event.target.value)}
+                  placeholder="bathroom"
+                />
+              </label>
+              <label className="grid gap-1">
+                {t('ui.sceneLocationRemove')}
+                <input
+                  className="rounded border border-line bg-paper p-2 text-ink"
+                  value={locationRemove}
+                  onChange={(event) => setLocationRemove(event.target.value)}
+                />
+              </label>
+              <details className="text-xs text-muted">
+                <summary>{t('ui.sceneLocationDefaultTags')}</summary>
+                {COMMON_LOCATION_TAGS.join(', ')}
+              </details>
+            </>
+          ) : kind === 'character' ? (
             <label className="grid gap-1">
               {t('ui.sceneExtraCharacter')}
               <select
@@ -131,6 +193,11 @@ export function SceneOutfitModeDialog({
           <Button variant="ghost" disabled={saving} onClick={onClose}>
             {t('ui.cancel')}
           </Button>
+          {kind === 'location' && (
+            <Button variant="ghost" disabled={!ready || saving} onClick={() => void apply(true)}>
+              {t('ui.sceneLocationReset')}
+            </Button>
+          )}
           <Button disabled={!ready || !canApply || saving} onClick={() => void apply()}>
             {t('ui.apply')}
           </Button>

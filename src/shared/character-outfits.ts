@@ -54,11 +54,48 @@ export interface OutfitProfile {
   sceneOverrides: Record<string, OutfitSceneOverride>
   rules: { positive: PromptRule[]; negative: PromptRule[] }
 }
+export const COMMON_LOCATION_TAGS = [
+  'bedroom',
+  'on bed',
+  'in bed',
+  'bathroom',
+  'shower room',
+  'in shower',
+  'bathtub',
+  'in bathtub',
+  'living room',
+  'kitchen',
+  'on couch',
+  'on sofa',
+  'hallway',
+  'dining room',
+  'hotel room',
+  'office',
+  'classroom',
+  'locker room',
+  'gym',
+  'beach',
+  'poolside',
+  'swimming pool',
+  'street',
+  'park',
+  'forest',
+  'garden',
+  'indoors',
+  'outdoors'
+] as const
+
+export interface SceneLocation {
+  prompt: string
+  remove: string[]
+}
+
 export interface OutfitScene {
   framing: 'auto' | Framing
   situation: Situation
   outfitMode?: SceneOutfitMode
   extraCharacterId?: number
+  location?: SceneLocation
 }
 export interface OutfitBundle {
   version: 1
@@ -335,6 +372,11 @@ export function parseOutfitBundle(raw: unknown): OutfitBundle {
         isObject(row) &&
         (row.framing === 'auto' || framing(row.framing)) &&
         situation(row.situation) &&
+        (row.location === undefined ||
+          (isObject(row.location) &&
+            string(row.location.prompt) &&
+            !!row.location.prompt.trim() &&
+            tagList(row.location.remove))) &&
         (row.extraCharacterId === undefined ||
           (typeof row.extraCharacterId === 'number' &&
             Number.isSafeInteger(row.extraCharacterId) &&

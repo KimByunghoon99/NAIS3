@@ -138,6 +138,13 @@ export const ZH_CN = {
   'ui.deleteCast': '删除角色组合',
   'ui.deletesTheValueCastItsRemainingQueuedImagesWillBeExcludedFromRuns':
     '将删除「{0}」角色组合。其剩余预约将不参与生成。',
+  'ui.sceneLocationBulk': '设置所选场景地点',
+  'ui.sceneLocationHelp': '替换所选 {0} 个场景中的通用地点标签。',
+  'ui.sceneLocationSaved': '已保存 {0} 个场景的地点设置。',
+  'ui.sceneLocationPrompt': '新地点标签',
+  'ui.sceneLocationRemove': '额外移除的通用标签（逗号分隔）',
+  'ui.sceneLocationDefaultTags': '默认替换的地点标签',
+  'ui.sceneLocationReset': '使用通用地点',
   'ui.sceneExtraCharacterBulk': '为所选场景添加角色',
   'ui.sceneExtraCharacterHelp': '在所选 {0} 个场景的原有阵容中加入指定角色。',
   'ui.sceneExtraCharacterSaved': '已保存 {0} 个场景的追加角色设置。',

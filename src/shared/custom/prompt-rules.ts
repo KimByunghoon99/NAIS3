@@ -45,10 +45,11 @@ function tagKey(text: string): string | null {
   return !inner || /[,{}\[\]]|::/.test(inner) ? null : normalize(inner)
 }
 
-export function parseTags(prompt: string): TagChunk[] | null {
+export function parseTags(prompt: string, preserveFragments = false): TagChunk[] | null {
   // Fragments, alternatives, escaped punctuation and comment lines need expansion
   // before individual tags can be classified.
-  if (/[<>|\\]/.test(prompt) || /(^|\n)\s*#/.test(prompt)) return null
+  const unsupported = preserveFragments ? /[|\\]/ : /[<>|\\]/
+  if (unsupported.test(prompt) || /(^|\n)\s*#/.test(prompt)) return null
   const chunks: TagChunk[] = []
   const closing: string[] = []
   let start = 0
@@ -59,7 +60,11 @@ export function parseTags(prompt: string): TagChunk[] | null {
 
   for (let i = 0; i < prompt.length; i++) {
     const char = prompt[i]
-    if (char === ',' && closing.length === 0) {
+    if (preserveFragments && char === '<') {
+      const end = prompt.indexOf('>', i + 1)
+      if (end === -1) return null
+      i = end
+    } else if (char === ',' && closing.length === 0) {
       append(i)
       start = i + 1
     } else if (GROUP_CLOSE[char]) {
@@ -127,6 +132,12 @@ function cleanTags(
       : prompt,
     removed
   }
+}
+
+/** Remove exact standalone tags without rewriting protected groups. */
+export function removePromptTags(prompt: string, tags: readonly string[]): string {
+  const parsed = parseTags(prompt, true)
+  return parsed ? cleanTags(prompt, parsed, new Set(tags.map(normalize))).prompt : prompt
 }
 
 /** Match against the original prompt and preserve the spelling and weights of retained tags. */

@@ -663,7 +663,7 @@ function BulkBar(): React.JSX.Element {
       setPicking(false)
     }
   }
-  const [sceneSettings, setSceneSettings] = useState<{ ids: number[]; kind: 'outfit' | 'character' } | null>(null)
+  const [sceneSettings, setSceneSettings] = useState<{ ids: number[]; kind: 'outfit' | 'character' | 'location' } | null>(null)
 
   const n = selection.size
   const disabled = n === 0
@@ -724,6 +724,9 @@ function BulkBar(): React.JSX.Element {
       </Button>
       <Button size="sm" disabled={disabled} onClick={() => setSceneSettings({ ids: [...selection], kind: 'character' })}>
         {t('ui.sceneExtraCharacterBulk')}
+      </Button>
+      <Button size="sm" disabled={disabled} onClick={() => setSceneSettings({ ids: [...selection], kind: 'location' })}>
+        {t('ui.sceneLocationBulk')}
       </Button>
       {sceneSettings && <SceneOutfitModeDialog sceneIds={sceneSettings.ids} kind={sceneSettings.kind} onClose={() => setSceneSettings(null)} />}
 

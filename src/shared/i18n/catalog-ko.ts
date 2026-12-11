@@ -140,6 +140,13 @@ export const KO = {
   'ui.deleteCast': '출연 삭제',
   'ui.deletesTheValueCastItsRemainingQueuedImagesWillBeExcludedFromRuns':
     '"{0}" 출연을 삭제합니다. 남은 예약은 실행에서 제외됩니다.',
+  'ui.sceneLocationBulk': '선택한 씬 장소 정하기',
+  'ui.sceneLocationHelp': '선택한 {0}개 씬에서 공통 장소 태그를 지정한 장소로 바꿉니다.',
+  'ui.sceneLocationSaved': '{0}개 씬의 장소 설정을 저장했습니다.',
+  'ui.sceneLocationPrompt': '새 장소 태그',
+  'ui.sceneLocationRemove': '추가로 뺄 공통 태그 (쉼표로 구분)',
+  'ui.sceneLocationDefaultTags': '기본으로 교체하는 장소 태그',
+  'ui.sceneLocationReset': '공통 장소 사용',
   'ui.sceneExtraCharacterBulk': '선택한 씬 추가 캐릭터',
   'ui.sceneExtraCharacterHelp': '선택한 {0}개 씬에서 기본 출연에 지정한 캐릭터를 추가합니다.',
   'ui.sceneExtraCharacterSaved': '{0}개 씬의 추가 캐릭터 설정을 저장했습니다.',

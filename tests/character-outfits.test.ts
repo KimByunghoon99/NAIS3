@@ -206,6 +206,52 @@ describe('character outfit synthesis', () => {
     expect(immediate.outfitRequest).toBeUndefined()
   })
 
+  it('replaces shared locations in normal and split prompts only for the chosen scene', () => {
+    const first = scene(1, 'on bed, standing, bathroom')
+    const other = scene(2, 'smile')
+    const request = {
+      prompt: '1.2::bedroom::, soft lighting, on_bed, ivy room',
+      negativePrompt: 'blur',
+      characterPrompts: [character],
+      seed: 5,
+      outfitRequest: {
+        profiles: [null],
+        scenes: {
+          1: { ...automaticScene, location: { prompt: '[bathroom]', remove: ['ivy room'] } }
+        }
+      }
+    } as GenerationRequest
+    expect(applySceneRequest(request, first).prompt).toBe('soft lighting, standing, [bathroom]')
+    expect(applySceneRequest(request, other).prompt).toBe(
+      '1.2::bedroom::, soft lighting, on_bed, ivy room, smile'
+    )
+    expect(
+      applySceneRequest({ ...request, prompt: '<style>, bedroom, <props>, on bed' }, first).prompt
+    ).toBe('<style>, <props>, standing, [bathroom]')
+    const split = {
+      ...request,
+      promptParts: {
+        base: '1.2::bedroom::, 1.5::artist::',
+        additional: 'on bed, warm lighting',
+        detail: 'ivy room, happy'
+      }
+    }
+    const generated = applySceneRequest(split, first)
+    expect(generated.prompt).toBe('1.5::artist::, warm lighting, happy, standing, [bathroom]')
+    expect(generated.promptParts?.detail).toBe('happy, standing, [bathroom]')
+    expect(generated.negativePrompt).toBe('blur, crowd')
+    const batch = planSceneReservations(
+      [first, other],
+      [{ castId: 'cast', request }],
+      true,
+      () => 5
+    )
+    expect(batch.requests.map(({ prompt }) => prompt)).toEqual([
+      'soft lighting, standing, [bathroom]',
+      '1.2::bedroom::, soft lighting, on_bed, ivy room, smile'
+    ])
+  })
+
   it('round-trips settings and rejects invalid slot and preset references', () => {
     const profile = convertOutfitProfile(character)
     const bundle = { version: 1, characters: { 1: profile }, scenes: { 2: automaticScene } }

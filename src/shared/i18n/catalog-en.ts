@@ -142,6 +142,13 @@ export const EN = {
   'ui.deleteCast': 'Delete cast',
   'ui.deletesTheValueCastItsRemainingQueuedImagesWillBeExcludedFromRuns':
     'Deletes the "{0}" cast. Its remaining queued images will be excluded from runs.',
+  'ui.sceneLocationBulk': 'Set location for selected scenes',
+  'ui.sceneLocationHelp': 'Replace shared location tags in the {0} selected scenes.',
+  'ui.sceneLocationSaved': 'Saved location settings for {0} scenes.',
+  'ui.sceneLocationPrompt': 'New location tags',
+  'ui.sceneLocationRemove': 'Other shared tags to remove (comma-separated)',
+  'ui.sceneLocationDefaultTags': 'Location tags replaced by default',
+  'ui.sceneLocationReset': 'Use shared location',
   'ui.sceneExtraCharacterBulk': 'Add character to selected scenes',
   'ui.sceneExtraCharacterHelp': 'Add the chosen character to the base cast in the {0} selected scenes.',
   'ui.sceneExtraCharacterSaved': 'Saved extra character settings for {0} scenes.',
