@@ -96,11 +96,13 @@ export interface OutfitScene {
   outfitMode?: SceneOutfitMode
   extraCharacterId?: number
   location?: SceneLocation
+  sharedOutfitId?: string
 }
 export interface OutfitBundle {
   version: 1
   characters: Record<string, OutfitProfile>
   scenes: Record<string, OutfitScene>
+  sharedOutfits?: OutfitPreset[]
 }
 export interface OutfitRequest {
   profiles: (OutfitProfile | null)[]
@@ -109,6 +111,7 @@ export interface OutfitRequest {
     { character: CharacterPromptInput; profile: OutfitProfile | null }
   >
   scenes: OutfitBundle['scenes']
+  sharedOutfits?: OutfitPreset[]
 }
 
 export const emptyOutfits = (): OutfitBundle => ({ version: 1, characters: {}, scenes: {} })
@@ -208,15 +211,16 @@ export function composeOutfit(
   profile: OutfitProfile,
   scene: OutfitScene,
   sceneId: number,
-  scenePrompt: string
+  scenePrompt: string,
+  sharedOutfit?: OutfitPreset
 ) {
   const framing = scene.framing === 'auto' ? inferFraming(scenePrompt) : scene.framing
-  const override = profile.sceneOverrides[sceneId]
+  const override = sharedOutfit ? undefined : profile.sceneOverrides[sceneId]
   const chosen = profile.presets.find(
     (preset) => preset.id === (override?.presetId ?? scene.situation)
   )
   const fallback = profile.presets.find((preset) => preset.id === profile.defaultPresetId)
-  const preset = override?.presetId
+  const characterPreset = override?.presetId
     ? (chosen ?? fallback)
     : scene.situation === 'default'
       ? fallback
@@ -224,9 +228,13 @@ export function composeOutfit(
           Object.values(chosen.slots).some((tags) => tags.positive.trim() || tags.negative.trim())
         ? chosen
         : fallback
+  const preset = sharedOutfit ?? characterPreset
+  const slots = sharedOutfit
+    ? SLOT_DEFAULTS.map(([id, visibleFrom]) => ({ id, visibleFrom, name: '' }))
+    : profile.slots
   const mode = scene.outfitMode ?? 'auto'
   const slotOverrides: Partial<Record<string, SlotOverride>> = override?.slots ?? {}
-  const rows = profile.slots.map((slot) => {
+  const rows = slots.map((slot) => {
     const manual = slotOverrides[slot.id]
     const tags =
       manual?.action === 'replace' ? manual.tags : (preset?.slots[slot.id] ?? emptyOutfitTags)
@@ -243,16 +251,18 @@ export function composeOutfit(
     }
   })
   const included = rows.filter((row) => row.included)
-  const positive = applyPromptRules(
-    join(profile.fixed.positive, ...included.map((row) => row.tags.positive)),
-    profile.rules.positive,
-    scenePrompt
-  )
-  const negative = applyPromptRules(
-    join(profile.fixed.negative, ...included.map((row) => row.tags.negative)),
-    profile.rules.negative,
-    scenePrompt
-  )
+  function composeField(field: keyof OutfitTags) {
+    const outfit = join(...included.map((row) => row.tags[field]))
+    const fixed = profile.fixed[field]
+    const result = applyPromptRules(
+      sharedOutfit ? fixed : join(fixed, outfit),
+      profile.rules[field],
+      sharedOutfit ? join(scenePrompt, outfit) : scenePrompt
+    )
+    return sharedOutfit ? { ...result, prompt: join(result.prompt, outfit) } : result
+  }
+  const positive = composeField('positive')
+  const negative = composeField('negative')
   const issues = inspectPromptTags(join(scenePrompt, positive.prompt))
   const negativeIssues = inspectPromptTags(negative.prompt)
   return { framing, preset, rows, positive, negative, issues, negativeIssues }
@@ -361,9 +371,30 @@ function profile(value: unknown): boolean {
 }
 
 export function parseOutfitBundle(raw: unknown): OutfitBundle {
+  const sharedIds = new Set<string>()
+  const validShared =
+    isObject(raw) &&
+    (raw.sharedOutfits === undefined ||
+      list(raw.sharedOutfits, (item) => {
+        if (
+          !isObject(item) ||
+          !id(item.id) ||
+          sharedIds.has(item.id) ||
+          !name(item.name) ||
+          !item.name.trim() ||
+          !map(
+            item.slots,
+            (key, value) => SLOT_DEFAULTS.some(([slot]) => slot === key) && tags(value)
+          )
+        )
+          return false
+        sharedIds.add(item.id)
+        return true
+      }))
   if (
     !isObject(raw) ||
     raw.version !== 1 ||
+    !validShared ||
     !map(raw.characters, (key, row) => localId(key) && profile(row)) ||
     !map(
       raw.scenes,
@@ -372,6 +403,8 @@ export function parseOutfitBundle(raw: unknown): OutfitBundle {
         isObject(row) &&
         (row.framing === 'auto' || framing(row.framing)) &&
         situation(row.situation) &&
+        (row.sharedOutfitId === undefined ||
+          (typeof row.sharedOutfitId === 'string' && sharedIds.has(row.sharedOutfitId))) &&
         (row.location === undefined ||
           (isObject(row.location) &&
             string(row.location.prompt) &&

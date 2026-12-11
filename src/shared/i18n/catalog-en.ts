@@ -142,6 +142,13 @@ export const EN = {
   'ui.deleteCast': 'Delete cast',
   'ui.deletesTheValueCastItsRemainingQueuedImagesWillBeExcludedFromRuns':
     'Deletes the "{0}" cast. Its remaining queued images will be excluded from runs.',
+  'ui.sceneSharedOutfitBulk': 'Choose shared outfit',
+  'ui.sceneSharedOutfitHelp': 'Use the same outfit tags for all characters in the {0} selected scenes.',
+  'ui.sceneSharedOutfitSaved': 'Saved the shared outfit for {0} scenes.',
+  'ui.sceneSharedOutfitChoose': 'Select an outfit',
+  'ui.sceneSharedOutfitPersonal': 'Use character outfits',
+  'ui.sceneSharedOutfitExample': 'Example: gym uniform',
+  'ui.sceneSharedOutfitChanges': 'Editing these tags updates every scene that uses this outfit.',
   'ui.sceneLocationBulk': 'Set location for selected scenes',
   'ui.sceneLocationHelp': 'Replace shared location tags in the {0} selected scenes.',
   'ui.sceneLocationSaved': 'Saved location settings for {0} scenes.',

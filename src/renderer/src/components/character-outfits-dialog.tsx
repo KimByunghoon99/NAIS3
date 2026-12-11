@@ -66,11 +66,20 @@ export function CharacterOutfitsDialog({
   const profile = character && bundle.characters[character.id]
   const sceneSettings = (scene && bundle.scenes[scene.id]) ?? automaticScene
   const preset = profile?.presets.find((item) => item.id === editingPreset) ?? profile?.presets[0]
+  const assignedOutfit = bundle.sharedOutfits?.find(({ id }) => id === sceneSettings.sharedOutfitId)
   const preview =
-    profile && composeOutfit(profile, sceneSettings, scene?.id ?? 0, scene?.prompt ?? '')
+    profile &&
+    composeOutfit(profile, sceneSettings, scene?.id ?? 0, scene?.prompt ?? '', assignedOutfit)
   const sceneRequest = scene
     ? applySceneRequest(
-        { ...baseRequest, outfitRequest: { profiles: [], scenes: bundle.scenes } },
+        {
+          ...baseRequest,
+          outfitRequest: {
+            profiles: [],
+            scenes: bundle.scenes,
+            sharedOutfits: bundle.sharedOutfits
+          }
+        },
         scene
       )
     : baseRequest
@@ -186,7 +195,15 @@ export function CharacterOutfitsDialog({
       change({
         version: 1,
         characters: { ...bundle.characters, ...incoming.characters },
-        scenes: { ...bundle.scenes, ...incoming.scenes }
+        scenes: { ...bundle.scenes, ...incoming.scenes },
+        sharedOutfits: [
+          ...new Map(
+            [...(bundle.sharedOutfits ?? []), ...(incoming.sharedOutfits ?? [])].map((preset) => [
+              preset.id,
+              preset
+            ])
+          ).values()
+        ]
       })
     } catch {
       setStatus('error')
@@ -574,8 +591,8 @@ export function CharacterOutfitsDialog({
                     {t('ui.outfitPreset')}
                     <select
                       className={field}
-                      disabled={!scene}
-                      value={overrides?.presetId ?? ''}
+                      disabled={!scene || !!assignedOutfit}
+                      value={assignedOutfit ? '' : (overrides?.presetId ?? '')}
                       onChange={(e) =>
                         setOverrides({
                           slots: overrides?.slots ?? {},
@@ -597,7 +614,7 @@ export function CharacterOutfitsDialog({
                         <label className="flex items-center gap-1.5">
                           <input
                             type="checkbox"
-                            disabled={!scene || state === 'sceneExcluded'}
+                            disabled={!scene || !!assignedOutfit || state === 'sceneExcluded'}
                             checked={included}
                             onChange={(e) =>
                               overrideSlot(slot.id, {
@@ -613,7 +630,7 @@ export function CharacterOutfitsDialog({
                         <select
                           className={field}
                           aria-label={`${slotLabel(slot.id, slot.name)} · ${t('ui.outfitSceneOverride')}`}
-                          disabled={!scene || state === 'sceneExcluded'}
+                          disabled={!scene || !!assignedOutfit || state === 'sceneExcluded'}
                           value={overrides?.slots[slot.id]?.action ?? 'auto'}
                           onChange={(e) => {
                             const value = e.target.value

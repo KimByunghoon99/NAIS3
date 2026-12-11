@@ -140,6 +140,13 @@ export const KO = {
   'ui.deleteCast': '출연 삭제',
   'ui.deletesTheValueCastItsRemainingQueuedImagesWillBeExcludedFromRuns':
     '"{0}" 출연을 삭제합니다. 남은 예약은 실행에서 제외됩니다.',
+  'ui.sceneSharedOutfitBulk': '공통 의상 선택',
+  'ui.sceneSharedOutfitHelp': '선택한 {0}개 씬의 모든 출연 캐릭터에 같은 의상 태그를 적용합니다.',
+  'ui.sceneSharedOutfitSaved': '{0}개 씬의 공통 의상을 저장했습니다.',
+  'ui.sceneSharedOutfitChoose': '의상 선택',
+  'ui.sceneSharedOutfitPersonal': '캐릭터별 의상 사용',
+  'ui.sceneSharedOutfitExample': '예: 체육복',
+  'ui.sceneSharedOutfitChanges': '태그를 수정하면 이 공통 의상을 쓰는 모든 씬에 반영됩니다.',
   'ui.sceneLocationBulk': '선택한 씬 장소 정하기',
   'ui.sceneLocationHelp': '선택한 {0}개 씬에서 공통 장소 태그를 지정한 장소로 바꿉니다.',
   'ui.sceneLocationSaved': '{0}개 씬의 장소 설정을 저장했습니다.',

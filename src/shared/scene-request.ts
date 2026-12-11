@@ -21,6 +21,9 @@ export function applySceneRequest(
 ): GenerationRequest {
   const { outfitRequest, ...request } = base
   const sceneOutfit = outfitRequest?.scenes[scene.id] ?? automaticScene
+  const sharedOutfit = outfitRequest?.sharedOutfits?.find(
+    (item) => item.id === sceneOutfit.sharedOutfitId
+  )
   const location = sceneOutfit.location
   const remove = location
     ? [
@@ -40,11 +43,11 @@ export function applySceneRequest(
     ? candidates.map((character, index) => {
         const profile =
           (index < base.characterPrompts.length ? outfitRequest.profiles[index] : extra?.profile) ??
-          (sceneOutfit.outfitMode && sceneOutfit.outfitMode !== 'auto'
+          (sharedOutfit || (sceneOutfit.outfitMode && sceneOutfit.outfitMode !== 'auto')
             ? convertOutfitProfile(character)
             : null)
         if (!profile) return character
-        const result = composeOutfit(profile, sceneOutfit, scene.id, scenePrompt)
+        const result = composeOutfit(profile, sceneOutfit, scene.id, scenePrompt, sharedOutfit)
         return {
           ...character,
           prompt: result.positive.prompt,

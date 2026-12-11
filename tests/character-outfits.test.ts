@@ -252,6 +252,61 @@ describe('character outfit synthesis', () => {
     ])
   })
 
+  it('shares the same weighted outfit between all actors while retaining fixed prompts and framing', () => {
+    const second = { ...character, prompt: 'green eyes, red coat', negativePrompt: '' }
+    const profile = convertOutfitProfile(character)
+    profile.sceneOverrides[3] = {
+      slots: { top: { action: 'replace', tags: { positive: 'purple jacket', negative: '' } } }
+    }
+    profile.rules.positive.push({
+      id: 'rule',
+      enabled: true,
+      whenAll: ['track jacket'],
+      remove: ['track jacket']
+    })
+    const selected = {
+      id: 'gym',
+      name: '체육복',
+      slots: {
+        top: { positive: '1.25::track jacket::', negative: '[blazer]' },
+        bottom: { positive: 'gym shorts', negative: '' }
+      }
+    }
+    const request = {
+      prompt: '',
+      negativePrompt: '',
+      characterPrompts: [character, second],
+      seed: 8,
+      outfitRequest: {
+        profiles: [profile, null],
+        scenes: { 3: { ...automaticScene, sharedOutfitId: selected.id, outfitMode: 'upper' } },
+        sharedOutfits: [selected]
+      }
+    } as GenerationRequest
+    expect(
+      applySceneRequest(request, scene(3, 'full body')).characterPrompts.map(({ prompt }) => prompt)
+    ).toEqual(['silver hair, 2::a, b::, 1.25::track jacket::', 'green eyes, 1.25::track jacket::'])
+    expect(
+      planSceneReservations(
+        [scene(3, 'full body')],
+        [{ castId: 'cast', request }],
+        true,
+        () => 0
+      ).requests[0].characterPrompts.map(({ negativePrompt }) => negativePrompt)
+    ).toEqual(['low quality, [blazer]', '[blazer]'])
+    expect(applySceneRequest(request, scene(4, 'full body')).characterPrompts[1].prompt).toBe(
+      second.prompt
+    )
+    const bundle = {
+      version: 1,
+      characters: {},
+      scenes: request.outfitRequest!.scenes,
+      sharedOutfits: [selected]
+    }
+    expect(parseOutfitBundle(bundle)).toEqual(bundle)
+    expect(() => parseOutfitBundle({ ...bundle, sharedOutfits: [] })).toThrow()
+  })
+
   it('round-trips settings and rejects invalid slot and preset references', () => {
     const profile = convertOutfitProfile(character)
     const bundle = { version: 1, characters: { 1: profile }, scenes: { 2: automaticScene } }

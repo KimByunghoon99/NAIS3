@@ -138,6 +138,13 @@ export const ZH_CN = {
   'ui.deleteCast': '删除角色组合',
   'ui.deletesTheValueCastItsRemainingQueuedImagesWillBeExcludedFromRuns':
     '将删除「{0}」角色组合。其剩余预约将不参与生成。',
+  'ui.sceneSharedOutfitBulk': '选择共用服装',
+  'ui.sceneSharedOutfitHelp': '将相同服装标签用于所选 {0} 个场景的所有角色。',
+  'ui.sceneSharedOutfitSaved': '已保存 {0} 个场景的共用服装。',
+  'ui.sceneSharedOutfitChoose': '选择服装',
+  'ui.sceneSharedOutfitPersonal': '使用角色各自的服装',
+  'ui.sceneSharedOutfitExample': '例如：体育服',
+  'ui.sceneSharedOutfitChanges': '编辑标签会更新所有使用此服装的场景。',
   'ui.sceneLocationBulk': '设置所选场景地点',
   'ui.sceneLocationHelp': '替换所选 {0} 个场景中的通用地点标签。',
   'ui.sceneLocationSaved': '已保存 {0} 个场景的地点设置。',

@@ -46,6 +46,7 @@ import { cn } from '../lib/utils'
 import { ReserveCount } from './reserve-count'
 import { ProjectSwitcher } from './project-switcher'
 import { ProductionStatsDialog } from './production-stats-dialog'
+import { SceneSharedOutfitDialog } from './scene-shared-outfit-dialog'
 import { SceneOutfitModeDialog } from './scene-outfit-mode-dialog'
 import { CharacterOutfitsDialog } from './character-outfits-dialog'
 import { SceneCastDialog } from './scene-cast-dialog'
@@ -663,7 +664,7 @@ function BulkBar(): React.JSX.Element {
       setPicking(false)
     }
   }
-  const [sceneSettings, setSceneSettings] = useState<{ ids: number[]; kind: 'outfit' | 'character' | 'location' } | null>(null)
+  const [sceneSettings, setSceneSettings] = useState<{ ids: number[]; kind: 'outfit' | 'character' | 'location' | 'sharedOutfit' } | null>(null)
 
   const n = selection.size
   const disabled = n === 0
@@ -728,7 +729,12 @@ function BulkBar(): React.JSX.Element {
       <Button size="sm" disabled={disabled} onClick={() => setSceneSettings({ ids: [...selection], kind: 'location' })}>
         {t('ui.sceneLocationBulk')}
       </Button>
-      {sceneSettings && <SceneOutfitModeDialog sceneIds={sceneSettings.ids} kind={sceneSettings.kind} onClose={() => setSceneSettings(null)} />}
+      <Button size="sm" disabled={disabled} onClick={() => setSceneSettings({ ids: [...selection], kind: 'sharedOutfit' })}>
+        {t('ui.sceneSharedOutfitBulk')}
+      </Button>
+      {sceneSettings && (sceneSettings.kind === 'sharedOutfit'
+        ? <SceneSharedOutfitDialog sceneIds={sceneSettings.ids} onClose={() => setSceneSettings(null)} />
+        : <SceneOutfitModeDialog sceneIds={sceneSettings.ids} kind={sceneSettings.kind} onClose={() => setSceneSettings(null)} />)}
 
       {/* 선택 씬만 예약 증감 — 단위·대상 출연은 카드의 +/-와 동일 */}
       <div className="flex items-center gap-0.5 rounded-full border border-line bg-paper p-0.5">
