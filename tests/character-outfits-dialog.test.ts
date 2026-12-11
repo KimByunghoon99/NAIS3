@@ -74,6 +74,7 @@ it('converts a card in the dialog, previews inferred exclusion and queues the sa
       expect.objectContaining({
         request: expect.objectContaining({
           sceneId: 9,
+        sceneOwnerId: card.id,
           characterPrompts: [
             expect.objectContaining({
               prompt: 'red hair, 1.25::green shirt::',

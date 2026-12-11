@@ -363,6 +363,7 @@ const startup = app.whenReady().then(async () => {
           kind: sceneJob ? 'scene' : source ? (source.maskBase64 ? 'inpaint' : 'i2i') : 't2i',
           sceneId,
           resolveSceneId: () => rawRequest.sceneId,
+          sceneOwnerId: request.sceneOwnerId,
           format: imageFormat,
           sceneName: scene?.name,
           scenePresetName: scene ? (getPresetName(scene.presetId) ?? undefined) : undefined,
@@ -375,7 +376,7 @@ const startup = app.whenReady().then(async () => {
 
     // 씬 생성이면 해당 씬 갱신 알림 (목록 썸네일/개수, 상세 이미지 갱신용)
     if (saved.sceneId)
-      broadcast('scenes:changed', { sceneId: saved.sceneId, filePath: saved.filePath })
+      broadcast('scenes:changed', { sceneId: saved.sceneId, filePath: saved.filePath, sceneOwnerId: request.sceneOwnerId })
 
     // 생성 후 잔액 갱신 (실사용량 추적의 진실 공급원) — 실패해도 생성 흐름엔 영향 없음
     void fetchAnlasBalance(token).then(({ anlas, tier, usage }) => {

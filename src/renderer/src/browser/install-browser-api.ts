@@ -2,6 +2,7 @@ import { markProjectR2Conflicts, planProjectOutfit } from '@shared/project-asset
 import { PROJECTS_SETTING, readProjectState } from '@shared/custom/project-bundle'
 import { readMaskDraft } from '@shared/mask-copy'
 import { base64ToBytes, decodeImageBase64 } from '../lib/decode-image'
+import type { SceneImageOwner } from '@shared/types'
 import { OUTFITS_SETTING, pruneOutfitsJson } from '@shared/character-outfits'
 import type { NaisApi } from '../../../preload/index'
 import { preprocessRequest } from '../../../main/fragments/request'
@@ -360,7 +361,9 @@ async function runQueue(): Promise<void> {
             const payload = JSON.parse(payloadJson)
             payloadJson = JSON.stringify({
               ...payload,
-              nais3: { ...payload?.nais3, artistProfileName, generationMs, estimatedAnlas }
+              nais3: { ...payload?.nais3, artistProfileName, generationMs, estimatedAnlas,
+                sceneOwnerId: item!.request.sceneOwnerId,
+                characterNames: item!.request.characterPrompts.flatMap((card) => card.enabled && card.name?.trim() ? [card.name.trim()] : []) }
             })
           } catch {
             // Keep the image even when local metadata cannot be augmented.
@@ -412,7 +415,7 @@ async function runQueue(): Promise<void> {
         item.filePath = image.filePath
         item.state = 'done'
         if (image.sceneId != null) {
-          emit('scenes:changed', { sceneId: image.sceneId, filePath: image.filePath })
+          emit('scenes:changed', { sceneId: image.sceneId, filePath: image.filePath, sceneOwnerId: item!.request.sceneOwnerId })
         }
       } catch (error) {
         if (controller.signal.aborted) item.state = 'cancelled'
@@ -1537,11 +1540,12 @@ async function mutateScenes(channel: string, request: Record<string, unknown>): 
         item.characterIds = request.characterIds as number[] | null
       return undefined
     }
+    const owner = request.owner as SceneImageOwner | undefined
     if (channel === 'scenes:list')
       return {
         items: refreshBrowserSceneGalleries(
           state.scenes.filter((scene) => scene.presetId === request.presetId),
-          state.images
+          state.images.filter((image) => browserMatchesSceneOwner(image, owner))
         ).map(withThumbnailUrl)
       }
     if (channel === 'scenes:get') {
@@ -1612,7 +1616,7 @@ async function mutateScenes(channel: string, request: Record<string, unknown>): 
       return { total: state.scenes.reduce((sum, scene) => sum + scene.reserveCount, 0) }
     if (channel === 'scenes:images') {
       const all = state.images.filter(
-        (image) => image.sceneId === request.sceneId && (!request.favoritesOnly || image.favorite)
+        (image) => image.sceneId === request.sceneId && browserMatchesSceneOwner(image, owner) && (!request.favoritesOnly || image.favorite)
       )
       const offset = Number(request.offset) || 0
       const limit = Number(request.limit) || 60
@@ -1621,7 +1625,7 @@ async function mutateScenes(channel: string, request: Record<string, unknown>): 
     if (channel === 'scenes:deleteNonFavorites') {
       const before = state.images.length
       state.images = state.images.filter(
-        (image) => image.sceneId !== request.sceneId || image.favorite
+        (image) => image.sceneId !== request.sceneId || image.favorite || !browserMatchesSceneOwner(image, owner)
       )
       return { deleted: before - state.images.length }
     }
@@ -1666,7 +1670,7 @@ async function mutateScenes(channel: string, request: Record<string, unknown>): 
     }
     if (channel === 'scenes:bulkClearFavorites') {
       state.images
-        .filter((image) => (request.ids as number[]).includes(image.sceneId ?? -1))
+        .filter((image) => (request.ids as number[]).includes(image.sceneId ?? -1) && browserMatchesSceneOwner(image, owner))
         .forEach((image) => {
           image.favorite = false
         })
@@ -1674,7 +1678,7 @@ async function mutateScenes(channel: string, request: Record<string, unknown>): 
     if (channel === 'scenes:bulkClearImages') {
       const before = state.images.length
       state.images = state.images.filter(
-        (image) => !(request.ids as number[]).includes(image.sceneId ?? -1)
+        (image) => !(request.ids as number[]).includes(image.sceneId ?? -1) || !browserMatchesSceneOwner(image, owner)
       )
       return { deleted: before - state.images.length }
     }
@@ -1684,6 +1688,21 @@ async function mutateScenes(channel: string, request: Record<string, unknown>): 
     if (channel === 'scenes:openFolder') return { ok: false }
     return undefined
   })
+}
+
+function browserMatchesSceneOwner(image: BrowserImage, owner?: SceneImageOwner): boolean {
+  if (!owner) return true
+  try {
+    const payload = JSON.parse(image.payloadJson ?? '{}')
+    const metadata = payload?.nais3
+    if (metadata?.sceneOwnerId != null) return metadata.sceneOwnerId === owner.id
+    const legacyName = metadata?.characterNames?.[0]
+    if (legacyName != null) return !!owner.legacyName && legacyName === owner.legacyName
+    const prompt = payload?.parameters?.v4_prompt?.caption?.char_captions?.[0]?.char_caption
+    return !!owner.legacyPrompt && typeof prompt === 'string' && prompt.trim() === owner.legacyPrompt
+  } catch {
+    return false
+  }
 }
 
 async function libraryDispatch(

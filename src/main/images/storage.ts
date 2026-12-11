@@ -211,6 +211,7 @@ export async function saveGeneratedImage(input: {
    * deleted then (its ID possibly reused by a restore) must not get this image.
    */
   resolveSceneId?: () => number | undefined
+  sceneOwnerId?: number
   /** 저장 파일 확장자 (NAI가 반환한 실제 포맷). 기본 png */
   format?: 'png' | 'webp'
   /** 씬 생성이면 씬 이름 — 씬루트/<프리셋>/<씬 이름>/ 아래에 저장 (NAIS2 구조와 동일 계층) */
@@ -293,7 +294,8 @@ export async function saveGeneratedImage(input: {
           input.characterNames,
           input.artistProfileName,
           input.generationMs,
-          input.estimatedAnlas
+          input.estimatedAnlas,
+          input.sceneOwnerId
         ),
         (input.resolveSceneId ? input.resolveSceneId() : input.sceneId) ?? null
       ) as { id: number; scene_id: number | null }
@@ -334,15 +336,17 @@ function payloadWithLocalMetadata(
   characterNames?: string[],
   artistProfileName?: string,
   generationMs?: number,
-  estimatedAnlas?: number
+  estimatedAnlas?: number,
+  sceneOwnerId?: number
 ): string {
   const names = (characterNames ?? []).map((n) => n.trim()).filter(Boolean)
-  if (!localMetadata && names.length === 0 && !artistProfileName && generationMs === undefined && estimatedAnlas === undefined) return sentPayload
+  if (!localMetadata && names.length === 0 && !artistProfileName && generationMs === undefined && estimatedAnlas === undefined && sceneOwnerId === undefined) return sentPayload
   const nais3 = {
     ...localMetadata,
     ...(estimatedAnlas !== undefined ? { estimatedAnlas } : {}),
     ...(generationMs !== undefined ? { generationMs } : {}),
     ...(names.length > 0 ? { characterNames: names } : {}),
+    ...(sceneOwnerId !== undefined ? { sceneOwnerId } : {}),
     ...(artistProfileName ? { artistProfileName } : {})
   }
   try {

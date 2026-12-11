@@ -8,6 +8,7 @@ import {
   type R2Destination
 } from '@shared/r2-assets'
 import { sceneAssetFileNames } from '@shared/scene-assets'
+import { sceneOwnerFilter } from '../stores/scenes-store'
 import type { Scene } from '@shared/types'
 import { useT } from '../lib/i18n'
 import { useProjectsStore } from '../stores/projects-store'
@@ -84,6 +85,7 @@ export function R2AssetUpload({ scene }: { scene: Scene }): React.JSX.Element {
       await window.nais.invoke('settings:set', { key: settingKey, value: JSON.stringify(valid) })
       const result = await window.nais.invoke('r2:uploadSceneAssets', {
         sceneId: scene.id,
+        ...sceneOwnerFilter(),
         destination: valid,
         ...(access && secret
           ? { credentials: { accessKeyId: access, secretAccessKey: secret } }

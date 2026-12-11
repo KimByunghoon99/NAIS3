@@ -5,7 +5,7 @@ import { isMediumEffortModel, promptTokenLimit } from '@shared/nai-models'
 import { imageUrl } from '../lib/constants'
 import { ResolutionPicker } from './resolution-picker'
 import { useGenerationStore } from '../stores/generation-store'
-import { useScenesStore, appendPrompt } from '../stores/scenes-store'
+import { useScenesStore, appendPrompt, sceneOwnerFilter } from '../stores/scenes-store'
 import { useCharactersStore } from '../stores/characters-store'
 import { askConfirm } from '../stores/dialog-store'
 import { toast } from '../stores/toast-store'
@@ -123,7 +123,7 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
   const exportAssets = async (): Promise<void> => {
     setExportingAssets(true)
     try {
-      const result = await window.nais.invoke('scenes:exportAssets', { sceneId: scene.id })
+      const result = await window.nais.invoke('scenes:exportAssets', { sceneId: scene.id, ...sceneOwnerFilter() })
       if (result.canceled) return
       if (result.missingCode) toast(t('ui.sceneAssetNeedsCode'), 'info')
       else toast(t('ui.sceneAssetsExportedValue', result.saved, result.skipped), 'success')

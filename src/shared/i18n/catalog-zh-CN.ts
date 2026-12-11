@@ -145,6 +145,7 @@ export const ZH_CN = {
   'ui.sceneSharedOutfitPersonal': '使用角色各自的服装',
   'ui.sceneSharedOutfitExample': '例如：体育服',
   'ui.sceneSharedOutfitChanges': '编辑标签会更新所有使用此服装的场景。',
+  'ui.sceneAllCharacterImages': '所有角色图片',
   'ui.sceneLocationBulk': '设置所选场景地点',
   'ui.sceneLocationHelp': '替换所选 {0} 个场景中的通用地点标签。',
   'ui.sceneLocationSaved': '已保存 {0} 个场景的地点设置。',

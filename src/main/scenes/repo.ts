@@ -1,3 +1,5 @@
+import { sceneImageFilter } from './image-scope'
+import type { SceneImageOwner } from '../../shared/types'
 import { BrowserWindow } from 'electron'
 import { showOpenDialog, showSaveDialog } from '../dialogs'
 import { readFileSync, unlinkSync, writeFileSync } from 'fs'
@@ -171,7 +173,8 @@ export function deletePreset(id: number): void {
 
 // ── 씬 ──────────────────────────────────────────────────
 /** 프리셋별 목록 (썸네일은 씬당 1장만 조인 — 수만 장이어도 가벼움) */
-export function listScenes(presetId: number): Scene[] {
+export function listScenes(presetId: number, owner?: SceneImageOwner): Scene[] {
+  const scope = sceneImageFilter(owner)
   // 카드 썸네일: 즐겨찾기가 있으면 최상단(최신) 즐겨찾기, 없으면 최신 이미지 (NAIS2 방식)
   // The cover row is looked up once and joined. Because favorites sort first, the cover
   // is a favorite exactly when the scene has one, so it also answers has_favorite.
@@ -179,8 +182,8 @@ export function listScenes(presetId: number): Scene[] {
     .prepare(
       `SELECT s.id, s.preset_id, s.name, s.prompt, s.negative_prompt, s.width, s.height, s.reserve_count, s.reserve_json,
               s.asset_code, s.asset_target,
-              (SELECT COUNT(*) FROM images WHERE scene_id = s.id) AS image_count,
-              (SELECT COUNT(*) FROM images WHERE scene_id = s.id AND favorite = 1) AS favorite_count,
+              (SELECT COUNT(*) FROM images WHERE scene_id = s.id${scope.clause}) AS image_count,
+              (SELECT COUNT(*) FROM images WHERE scene_id = s.id AND favorite = 1${scope.clause}) AS favorite_count,
               cover.id AS thumb_id,
               cover.created_at AS thumb_created_at,
               length(cover.thumbnail) AS thumb_size,
@@ -188,11 +191,11 @@ export function listScenes(presetId: number): Scene[] {
               COALESCE(cover.favorite, 0) AS has_favorite
        FROM gen_scenes s
        LEFT JOIN images cover ON cover.id = (
-         SELECT id FROM images WHERE scene_id = s.id ORDER BY favorite DESC, id DESC LIMIT 1
+         SELECT id FROM images WHERE scene_id = s.id${scope.clause} ORDER BY favorite DESC, id DESC LIMIT 1
        )
        WHERE s.preset_id = ? ORDER BY s.sort_order, s.id`
     )
-    .all(presetId) as (Row & {
+    .all(...scope.args, ...scope.args, ...scope.args, presetId) as (Row & {
     image_count: number
     thumb_id: number | null
     thumb_created_at: string | null
@@ -482,21 +485,23 @@ export function bulkAdjustReserve(ids: number[], castId: string, delta: number):
   })()
 }
 
-export function bulkClearFavorites(ids: number[]): void {
+export function bulkClearFavorites(ids: number[], owner?: SceneImageOwner): void {
+  const scope = sceneImageFilter(owner)
   if (ids.length === 0) return
   getDb()
-    .prepare(`UPDATE images SET favorite = 0 WHERE scene_id IN (${placeholders(ids.length)})`)
-    .run(...ids)
+    .prepare(`UPDATE images SET favorite = 0 WHERE scene_id IN (${placeholders(ids.length)})${scope.clause}`)
+    .run(...ids, ...scope.args)
 }
 
 /** 선택 씬들의 생성 이미지를 전부 삭제 (DB 행 + 파일). 대량이라 파일은 best-effort */
-export function bulkClearImages(ids: number[]): number {
+export function bulkClearImages(ids: number[], owner?: SceneImageOwner): number {
+  const scope = sceneImageFilter(owner)
   if (ids.length === 0) return 0
   const db = getDb()
   const rows = db
-    .prepare(`SELECT file_path FROM images WHERE scene_id IN (${placeholders(ids.length)})`)
-    .all(...ids) as { file_path: string }[]
-  db.prepare(`DELETE FROM images WHERE scene_id IN (${placeholders(ids.length)})`).run(...ids)
+    .prepare(`SELECT file_path FROM images WHERE scene_id IN (${placeholders(ids.length)})${scope.clause}`)
+    .all(...ids, ...scope.args) as { file_path: string }[]
+  db.prepare(`DELETE FROM images WHERE scene_id IN (${placeholders(ids.length)})${scope.clause}`).run(...ids, ...scope.args)
   for (const r of rows) {
     try {
       unlinkSync(r.file_path)
@@ -512,21 +517,23 @@ export function sceneImages(
   sceneId: number,
   limit: number,
   offset: number,
-  favoritesOnly?: boolean
+  favoritesOnly?: boolean,
+  owner?: SceneImageOwner
 ): { items: SceneImage[]; total: number } {
   const db = getDb()
+  const scope = sceneImageFilter(owner)
   const fav = favoritesOnly ? ' AND favorite = 1' : ''
   const total = (
-    db.prepare(`SELECT COUNT(*) AS c FROM images WHERE scene_id = ?${fav}`).get(sceneId) as {
+    db.prepare(`SELECT COUNT(*) AS c FROM images WHERE scene_id = ?${fav}${scope.clause}`).get(sceneId, ...scope.args) as {
       c: number
     }
   ).c
   const rows = db
     .prepare(
       `SELECT id, file_path, seed, favorite, review_status FROM images
-       WHERE scene_id = ?${fav} ORDER BY id DESC LIMIT ? OFFSET ?`
+       WHERE scene_id = ?${fav}${scope.clause} ORDER BY id DESC LIMIT ? OFFSET ?`
     )
-    .all(sceneId, limit, offset) as {
+    .all(sceneId, ...scope.args, limit, offset) as {
     id: number
     file_path: string
     seed: number | null
@@ -548,12 +555,13 @@ export function sceneImages(
 }
 
 /** 씬의 즐겨찾기 제외 전체 삭제 (파일 포함) — 반환: 삭제 수 (N5) */
-export function deleteNonFavorites(sceneId: number): number {
+export function deleteNonFavorites(sceneId: number, owner?: SceneImageOwner): number {
+  const scope = sceneImageFilter(owner)
   const db = getDb()
   const rows = db
-    .prepare('SELECT id, file_path FROM images WHERE scene_id = ? AND favorite = 0')
-    .all(sceneId) as { id: number; file_path: string }[]
-  db.prepare('DELETE FROM images WHERE scene_id = ? AND favorite = 0').run(sceneId)
+    .prepare(`SELECT id, file_path FROM images WHERE scene_id = ? AND favorite = 0${scope.clause}`)
+    .all(sceneId, ...scope.args) as { id: number; file_path: string }[]
+  db.prepare(`DELETE FROM images WHERE scene_id = ? AND favorite = 0${scope.clause}`).run(sceneId, ...scope.args)
   for (const r of rows) {
     try {
       unlinkSync(r.file_path)
@@ -733,7 +741,8 @@ async function zipFiles(entries: ZipEntry[], defaultName: string): Promise<numbe
  * 즐겨찾기가 있으면 즐겨찾기 전부, 없으면 최상단(썸네일=최신) 1장.
  * 이름은 씬 이름 그대로 — 한 씬에서 여러 장(즐겨찾기 다수)일 때만 _1, _2 접미사.
  */
-function zipEntriesForScenes(sceneIds: number[]): ZipEntry[] {
+function zipEntriesForScenes(sceneIds: number[], owner?: SceneImageOwner): ZipEntry[] {
+  const scope = sceneImageFilter(owner)
   const db = getDb()
   const entries: ZipEntry[] = []
   for (const sceneId of sceneIds) {
@@ -741,14 +750,14 @@ function zipEntriesForScenes(sceneIds: number[]): ZipEntry[] {
       { name: string } | undefined
     if (!scene) continue
     const favorites = db
-      .prepare('SELECT file_path FROM images WHERE scene_id = ? AND favorite = 1 ORDER BY id DESC')
-      .all(sceneId) as { file_path: string }[]
+      .prepare(`SELECT file_path FROM images WHERE scene_id = ? AND favorite = 1${scope.clause} ORDER BY id DESC`)
+      .all(sceneId, ...scope.args) as { file_path: string }[]
     const picks =
       favorites.length > 0
         ? favorites
         : (db
-            .prepare('SELECT file_path FROM images WHERE scene_id = ? ORDER BY id DESC LIMIT 1')
-            .all(sceneId) as { file_path: string }[])
+            .prepare(`SELECT file_path FROM images WHERE scene_id = ?${scope.clause} ORDER BY id DESC LIMIT 1`)
+            .all(sceneId, ...scope.args) as { file_path: string }[])
     const safe = scene.name.replace(/[/\\:*?"<>|]/g, '_').trim() || `씬-${sceneId}`
     picks.forEach((p, i) => {
       const suffix = picks.length > 1 ? `_${i + 1}` : ''
@@ -762,18 +771,18 @@ function zipEntriesForScenes(sceneIds: number[]): ZipEntry[] {
 }
 
 /** 활성 프리셋의 씬들을 ZIP으로 (NAIS2 방식 — 즐겨찾기 우선, 없으면 최상단 1장) */
-export async function exportZip(presetId: number): Promise<number> {
+export async function exportZip(presetId: number, owner?: SceneImageOwner): Promise<number> {
   const sceneIds = (
     getDb()
       .prepare('SELECT id FROM gen_scenes WHERE preset_id = ? ORDER BY sort_order, id')
       .all(presetId) as { id: number }[]
   ).map((r) => r.id)
   const presetName = (getPresetName(presetId) ?? '씬').replace(/[/\\:*?"<>|]/g, '_')
-  return zipFiles(zipEntriesForScenes(sceneIds), `${presetName}_${Date.now()}.zip`)
+  return zipFiles(zipEntriesForScenes(sceneIds, owner), `${presetName}_${Date.now()}.zip`)
 }
 
 /** 선택한 씬들을 ZIP으로 — 선정/이름 규칙은 전체 내보내기와 동일 */
-export async function bulkExportZip(ids: number[]): Promise<number> {
+export async function bulkExportZip(ids: number[], owner?: SceneImageOwner): Promise<number> {
   if (ids.length === 0) return 0
-  return zipFiles(zipEntriesForScenes(ids), `scenes_${Date.now()}.zip`)
+  return zipFiles(zipEntriesForScenes(ids, owner), `scenes_${Date.now()}.zip`)
 }

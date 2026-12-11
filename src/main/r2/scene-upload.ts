@@ -4,6 +4,7 @@ import {
   S3Client,
   type ListObjectsV2CommandOutput
 } from '@aws-sdk/client-s3'
+import { sceneImageFilter } from '../scenes/image-scope'
 import { safeStorage } from 'electron'
 import { getSetting, setSetting } from '../db/settings'
 import { readFile } from 'fs/promises'
@@ -220,9 +221,10 @@ export async function uploadR2SceneAssets(
   const scene = db
     .prepare('SELECT asset_code FROM gen_scenes WHERE id = ?')
     .get(request.sceneId) as { asset_code: string | null } | undefined
+  const scope = sceneImageFilter(request.owner)
   const picks = db
-    .prepare('SELECT file_path FROM images WHERE scene_id = ? AND favorite = 1 ORDER BY id ASC')
-    .all(request.sceneId) as { file_path: string }[]
+    .prepare(`SELECT file_path FROM images WHERE scene_id = ? AND favorite = 1${scope.clause} ORDER BY id ASC`)
+    .all(request.sceneId, ...scope.args) as { file_path: string }[]
   const names = sceneAssetFileNames(scene?.asset_code, picks.length)
   if (!names || names.length === 0) return { results: [], error: 'nothingToUpload' }
   if (request.rememberSession && provided) sessions.set(destination.account, credentials)

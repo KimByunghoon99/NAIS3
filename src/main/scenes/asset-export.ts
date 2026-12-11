@@ -1,3 +1,5 @@
+import { sceneImageFilter } from './image-scope'
+import type { SceneImageOwner } from '../../shared/types'
 import { randomUUID } from 'crypto'
 import { existsSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'fs'
 import { join } from 'path'
@@ -33,13 +35,14 @@ export function writeSceneAsset(path: string, image: Buffer, replace: boolean): 
   }
 }
 
-export async function exportSceneAssets(sceneId: number): Promise<ExportResult> {
+export async function exportSceneAssets(sceneId: number, owner?: SceneImageOwner): Promise<ExportResult> {
+  const scope = sceneImageFilter(owner)
   const db = getDb()
   const scene = db.prepare('SELECT asset_code FROM gen_scenes WHERE id = ?').get(sceneId) as
     { asset_code: string | null } | undefined
   const picks = db
-    .prepare('SELECT file_path FROM images WHERE scene_id = ? AND favorite = 1 ORDER BY id ASC')
-    .all(sceneId) as { file_path: string }[]
+    .prepare(`SELECT file_path FROM images WHERE scene_id = ? AND favorite = 1${scope.clause} ORDER BY id ASC`)
+    .all(sceneId, ...scope.args) as { file_path: string }[]
   const names = sceneAssetFileNames(scene?.asset_code, picks.length)
   if (!names) return { saved: 0, skipped: 0, missingCode: true }
   if (names.length === 0) return { saved: 0, skipped: 0 }

@@ -149,6 +149,7 @@ export const EN = {
   'ui.sceneSharedOutfitPersonal': 'Use character outfits',
   'ui.sceneSharedOutfitExample': 'Example: gym uniform',
   'ui.sceneSharedOutfitChanges': 'Editing these tags updates every scene that uses this outfit.',
+  'ui.sceneAllCharacterImages': 'All character images',
   'ui.sceneLocationBulk': 'Set location for selected scenes',
   'ui.sceneLocationHelp': 'Replace shared location tags in the {0} selected scenes.',
   'ui.sceneLocationSaved': 'Saved location settings for {0} scenes.',

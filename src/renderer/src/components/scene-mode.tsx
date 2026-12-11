@@ -51,6 +51,7 @@ import { SceneOutfitModeDialog } from './scene-outfit-mode-dialog'
 import { CharacterOutfitsDialog } from './character-outfits-dialog'
 import { SceneCastDialog } from './scene-cast-dialog'
 import { openMaskTargets } from '../stores/mask-targets-store'
+import { sceneOwnerFilter } from '../stores/scenes-store'
 import { SceneDetail } from './scene-detail'
 import { SceneAssetOverview } from './scene-asset-overview'
 import { SortableList, SortableRow } from './sortable-list'
@@ -355,6 +356,16 @@ function IconBtn({
 // 씬 그리드 스크롤 위치 — 다른 페이지/씬 상세를 다녀와도 위치 복원 (언마운트돼도 유지)
 let savedGridScroll = 0
 
+function AllSceneImagesToggle(): React.JSX.Element {
+  const t = useT()
+  const show = useScenesStore((state) => state.showAllImages)
+  const setShow = useScenesStore((state) => state.setShowAllImages)
+  return <label className="flex items-center gap-1 whitespace-nowrap px-1 text-xs text-muted">
+    <input type="checkbox" checked={show} onChange={(event) => setShow(event.target.checked)} />
+    {t('ui.sceneAllCharacterImages')}
+  </label>
+}
+
 function SceneGrid(): React.JSX.Element {
   const scenes = useScenesStore((s) => s.scenes)
   const activePresetId = useScenesStore((s) => s.activePresetId)
@@ -426,7 +437,7 @@ function SceneGrid(): React.JSX.Element {
     } else toast(t('ui.noScenesToImport'), 'info')
   }
   async function exportZip(): Promise<void> {
-    await window.nais.invoke('scenes:exportZip', { presetId: activePresetId })
+    await window.nais.invoke('scenes:exportZip', { presetId: activePresetId, ...sceneOwnerFilter() })
   }
 
   return (
@@ -438,6 +449,7 @@ function SceneGrid(): React.JSX.Element {
         <PresetDropdown />
         <OutfitManagerButton />
         <CastSelector />
+        <AllSceneImagesToggle />
         <div className="mx-1 h-5 w-px bg-line" />
         <IconBtn icon={<FileDown size={16} />} tip={t('ui.exportJson')} onClick={exportJson} />
         <IconBtn icon={<FileUp size={16} />} tip={t('ui.importJson')} onClick={importJson} />

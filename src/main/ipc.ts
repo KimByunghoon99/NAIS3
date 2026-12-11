@@ -651,8 +651,8 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
   handle('r2:localConnection', (request) => manageR2LocalConnection(request))
   handle('r2:sessionStatus', ({ account }) => ({ available: getR2SessionStatus(account) }))
   handle('r2:uploadSceneAssets', (request) => uploadR2SceneAssets(request))
-  handle('scenes:exportAssets', ({ sceneId }) => exportSceneAssets(sceneId))
-  handle('scenes:list', ({ presetId }) => ({ items: listScenes(presetId) }))
+  handle('scenes:exportAssets', ({ sceneId, owner }) => exportSceneAssets(sceneId, owner))
+  handle('scenes:list', ({ presetId, owner }) => ({ items: listScenes(presetId, owner) }))
   handle('scenes:create', ({ presetId, name }) => ({ id: createScene(presetId, name) }))
   handle('scenes:get', ({ id }) => ({ scene: getScene(id) }))
   handle('scenes:update', ({ id, patch }) => {
@@ -688,16 +688,16 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
     bulkAdjustReserve(ids, castId, delta)
   })
   handle('scenes:pickCovers', ({ covers }) => ({ picked: pickSceneCovers(covers) }))
-  handle('scenes:bulkClearFavorites', ({ ids }) => {
-    bulkClearFavorites(ids)
+  handle('scenes:bulkClearFavorites', ({ ids, owner }) => {
+    bulkClearFavorites(ids, owner)
   })
-  handle('scenes:bulkClearImages', ({ ids }) => ({ deleted: bulkClearImages(ids) }))
-  handle('scenes:bulkExportZip', async ({ ids }) => ({ count: await bulkExportZip(ids) }))
-  handle('scenes:images', ({ sceneId, limit, offset, favoritesOnly }) =>
-    sceneImages(sceneId, limit, offset, favoritesOnly)
+  handle('scenes:bulkClearImages', ({ ids, owner }) => ({ deleted: bulkClearImages(ids, owner) }))
+  handle('scenes:bulkExportZip', async ({ ids, owner }) => ({ count: await bulkExportZip(ids, owner) }))
+  handle('scenes:images', ({ sceneId, limit, offset, favoritesOnly, owner }) =>
+    sceneImages(sceneId, limit, offset, favoritesOnly, owner)
   )
-  handle('scenes:deleteNonFavorites', ({ sceneId }) => ({
-    deleted: deleteNonFavorites(sceneId)
+  handle('scenes:deleteNonFavorites', ({ sceneId, owner }) => ({
+    deleted: deleteNonFavorites(sceneId, owner)
   }))
   handle('images:setReview', ({ id, status }) => {
     setImageReview(id, status)
@@ -747,7 +747,7 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
 
   handle('scenes:exportJson', async ({ presetId }) => ({ saved: await exportScenesJson(presetId) }))
   handle('scenes:importJson', ({ presetId }) => importScenesJson(presetId))
-  handle('scenes:exportZip', async ({ presetId }) => ({ count: await exportZip(presetId) }))
+  handle('scenes:exportZip', async ({ presetId, owner }) => ({ count: await exportZip(presetId, owner) }))
 
   handle('settings:get', ({ key }) => ({ value: getSetting(key) }))
   handle('settings:set', ({ key, value }) => {

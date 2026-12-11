@@ -11,6 +11,7 @@ import type {
   Scene,
   SceneCast,
   SceneImage,
+  SceneImageOwner,
   ScenePreset
 } from '@shared/types'
 import { enabledCharacters, useCharactersStore } from './characters-store'
@@ -74,6 +75,8 @@ interface ScenesState {
   casts: SceneCast[]
   activeCastId: string
   setActiveCast: (id: string) => void
+  showAllImages: boolean
+  setShowAllImages: (show: boolean) => void
   addCast: (data: Pick<SceneCast, 'name' | 'characterIds' | 'charRefIds' | 'vibeIds'>) => void
   updateCast: (id: string, patch: Partial<SceneCast>) => void
   removeCast: (id: string) => void
@@ -126,6 +129,31 @@ function resolveCharacters(cast: SceneCast | null): ReturnType<typeof enabledCha
   return cast.characterIds.map((id) => byId.get(id)).filter((c) => c != null)
 }
 
+export function sceneOwnerFilter(): { owner?: SceneImageOwner } {
+  const state = useScenesStore.getState()
+  if (state.showAllImages) return {}
+  const cast = state.casts.find(({ id }) => id === state.activeCastId) ?? null
+  const card = resolveCharacters(cast).find((item) => item.prompt.trim())
+  if (!card) return {}
+  const cards = useCharactersStore.getState().items
+  const name = card.name.trim()
+  const prompt = card.prompt.trim()
+  return { owner: {
+    id: card.id,
+    ...(name && cards.filter((item) => item.name.trim() === name).length === 1 ? { legacyName: name } : {}),
+    ...(cards.filter((item) => item.prompt.trim() === prompt).length === 1 ? { legacyPrompt: prompt } : {})
+  } }
+}
+
+function reloadSceneGallery(): void {
+  const state = useScenesStore.getState()
+  useScenesStore.setState({ images: [], imagesTotal: 0, scenes: state.scenes.map((scene) => ({
+    ...scene, thumbnailUrl: '', thumbnailPath: '', hasFavorite: false, favoriteCount: 0, imageCount: 0
+  })) })
+  void state.load()
+  if (state.selectedId !== null) void state.loadImages(state.selectedId, true)
+}
+
 /** Capture the renderer-owned parameters for one cast; scene fields are applied separately.
  * Reference data and wildcard expansion keep their existing generation-time behavior.
  */
@@ -137,6 +165,7 @@ function buildCastRequest(cast: SceneCast | null, outfits: OutfitBundle): Genera
   const characters = resolveCharacters(cast)
   const profiles = characters.map((character) => outfits.characters[character.id] ?? null)
   const toPrompt = (c: (typeof characters)[number]) => ({
+    name: c.name,
     prompt: c.prompt,
     negativePrompt: c.negativePrompt,
     center: c.center,
@@ -154,6 +183,7 @@ function buildCastRequest(cast: SceneCast | null, outfits: OutfitBundle): Genera
     width: src ? src.width : base.width,
     height: src ? src.height : base.height,
     characterPrompts,
+    sceneOwnerId: characters.find(({ prompt }) => prompt.trim())?.id,
     ...(profiles.some(Boolean) || Object.keys(outfits.scenes).length
       ? { outfitRequest: { profiles, scenes: outfits.scenes, extraCharacters, sharedOutfits: outfits.sharedOutfits } } : {}),
     // 출연 예약이면 바이브/캐릭레퍼도 출연 것으로 (빈 배열 = 없이 생성)
@@ -229,7 +259,7 @@ export const useScenesStore = create<ScenesState>((set, get) => ({
     // 시퀀스 가드: 생성 중 scenes:changed가 연달아 오면 응답이 뒤섞여 옛 썸네일이 남을 수 있음
     const seq = ++loadSeq
     const presetId = get().activePresetId
-    const { items } = await window.nais.invoke('scenes:list', { presetId })
+    const { items } = await window.nais.invoke('scenes:list', { presetId, ...sceneOwnerFilter() })
     void get().refreshReservedTotal() // 예약 총합(전 프리셋)도 함께 갱신
     if (seq !== loadSeq || get().activePresetId !== presetId) return // 더 최신 로드가 있으면 폐기
     set({ scenes: items })
@@ -413,16 +443,16 @@ export const useScenesStore = create<ScenesState>((set, get) => ({
     void get().refreshReservedTotal()
   },
   bulkClearFavorites: async () => {
-    await window.nais.invoke('scenes:bulkClearFavorites', { ids: [...get().selection] })
+    await window.nais.invoke('scenes:bulkClearFavorites', { ids: [...get().selection], ...sceneOwnerFilter() })
     await get().load()
   },
   bulkClearImages: async () => {
-    await window.nais.invoke('scenes:bulkClearImages', { ids: [...get().selection] })
+    await window.nais.invoke('scenes:bulkClearImages', { ids: [...get().selection], ...sceneOwnerFilter() })
     set({ selection: new Set() })
     await get().load()
   },
   bulkExportZip: async () => {
-    await window.nais.invoke('scenes:bulkExportZip', { ids: [...get().selection] })
+    await window.nais.invoke('scenes:bulkExportZip', { ids: [...get().selection], ...sceneOwnerFilter() })
   },
 
   setSceneThumb: (sceneId, filePath) =>
@@ -447,7 +477,8 @@ export const useScenesStore = create<ScenesState>((set, get) => ({
       sceneId,
       limit: PAGE,
       offset,
-      favoritesOnly: get().favoritesOnly
+      favoritesOnly: get().favoritesOnly,
+      ...sceneOwnerFilter()
     })
     if (seq !== imagesSeq || get().selectedId !== sceneId) return // 더 최신 로드가 있으면 폐기
     set((s) => ({
@@ -503,7 +534,7 @@ export const useScenesStore = create<ScenesState>((set, get) => ({
     if (id != null) void get().loadImages(id, true)
   },
   deleteNonFavorites: async (sceneId) => {
-    const { deleted } = await window.nais.invoke('scenes:deleteNonFavorites', { sceneId })
+    const { deleted } = await window.nais.invoke('scenes:deleteNonFavorites', { sceneId, ...sceneOwnerFilter() })
     if (deleted > 0) {
       await get().loadImages(sceneId, true)
       void get().load() // 카드 썸네일/카운트 갱신
@@ -558,9 +589,15 @@ export const useScenesStore = create<ScenesState>((set, get) => ({
   // ── 출연(Cast) ──────────────────────────────────────────
   casts: [],
   activeCastId: localStorage.getItem('scene_active_cast') ?? '',
+  showAllImages: false,
+  setShowAllImages: (showAllImages) => {
+    set({ showAllImages })
+    reloadSceneGallery()
+  },
   setActiveCast: (activeCastId) => {
-    set({ activeCastId })
+    set({ activeCastId, showAllImages: false })
     localStorage.setItem('scene_active_cast', activeCastId)
+    reloadSceneGallery()
   },
   addCast: (data) => {
     const cast: SceneCast = {
@@ -642,6 +679,7 @@ export async function loadCasts(): Promise<void> {
       const filled: SceneCast[] = []
       for (const c of casts) filled.push(c.color ? c : { ...c, color: nextCastColor(filled) })
       useScenesStore.setState({ casts: filled })
+      if (useScenesStore.getState().activeCastId) reloadSceneGallery()
     }
   } catch {
     // 깨진 저장값은 무시
@@ -658,11 +696,19 @@ export async function loadCasts(): Promise<void> {
 export function bindSceneEvents(): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined
   let reloadSelected = false
-  const offImages = window.nais.on('scenes:changed', ({ sceneId, filePath }) => {
+  let scopedOwner = JSON.stringify(sceneOwnerFilter())
+  const offCharacters = useCharactersStore.subscribe(() => {
+    const next = JSON.stringify(sceneOwnerFilter())
+    if (scopedOwner === next) return
+    scopedOwner = next
+    if (useScenesStore.getState().scenes.length) reloadSceneGallery()
+  })
+  const offImages = window.nais.on('scenes:changed', ({ sceneId, filePath, sceneOwnerId }) => {
     const st = useScenesStore.getState()
     // 완료 즉시 카드 낙관적 갱신 — 스트리밍 프레임이 사라진 뒤 옛 썸네일이 튀는 것 방지.
     // 새 원본을 바로 표시(thumbnailUrl 비워 thumbnailPath로 폴백), load()가 곧 정식 썸네일로 대체.
-    st.setSceneThumb(sceneId, filePath)
+    const { owner } = sceneOwnerFilter()
+    if (!owner || owner.id === sceneOwnerId) st.setSceneThumb(sceneId, filePath)
     if (st.selectedId === sceneId) reloadSelected = true
     clearTimeout(timer)
     timer = setTimeout(() => {
@@ -678,6 +724,7 @@ export function bindSceneEvents(): () => void {
   })
   return () => {
     clearTimeout(timer)
+    offCharacters()
     offImages()
     offReservations()
   }

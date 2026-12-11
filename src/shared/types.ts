@@ -119,6 +119,8 @@ export interface GenerationRequest {
   source?: SourceImage
   /** 씬 생성이면 씬 id (저장 시 images.scene_id 연결) */
   sceneId?: number
+  /** Primary character card captured before any scene-only guests are added. */
+  sceneOwnerId?: number
   /** 지정 시 enabled 대신 이 바이브들 사용 (출연 예약 — id 참조, [] = 바이브 없이) */
   vibeIds?: number[]
   /** 지정 시 enabled 대신 이 캐릭레퍼들 사용 (출연 예약 — id 참조, [] = 레퍼 없이) */
@@ -465,6 +467,12 @@ export interface Scene {
 
 /** 씬 상세의 생성 이미지 (페이지네이션 단위) */
 export type ImageReviewStatus = 'unreviewed' | 'picked' | 'candidate' | 'rejected'
+
+export interface SceneImageOwner {
+  id: number
+  legacyName?: string
+  legacyPrompt?: string
+}
 
 export interface SceneImage {
   id: number
@@ -880,7 +888,7 @@ export interface IpcInvokeMap {
   /** 앱 내부 백업으로 작업 공간 전체를 되돌린다. 성공하면 앱이 곧 다시 시작된다 */
   'backup:restore': { req: { id: string }; res: { restarting: true } | { error: string } }
   /** 특정 프리셋의 씬 목록 */
-  'scenes:list': { req: { presetId: number }; res: { items: Scene[] } }
+  'scenes:list': { req: { presetId: number; owner?: SceneImageOwner }; res: { items: Scene[] } }
   'scenes:create': { req: { presetId: number; name: string }; res: { id: number } }
   'scenes:get': { req: { id: number }; res: { scene: Scene | null } }
   'scenes:update': {
@@ -923,16 +931,16 @@ export interface IpcInvokeMap {
     req: { covers: { sceneId: number; filePath: string }[] }
     res: { picked: number }
   }
-  'scenes:bulkClearFavorites': { req: { ids: number[] }; res: void }
-  'scenes:bulkClearImages': { req: { ids: number[] }; res: { deleted: number } }
-  'scenes:bulkExportZip': { req: { ids: number[] }; res: { count: number } }
+  'scenes:bulkClearFavorites': { req: { ids: number[]; owner?: SceneImageOwner }; res: void }
+  'scenes:bulkClearImages': { req: { ids: number[]; owner?: SceneImageOwner }; res: { deleted: number } }
+  'scenes:bulkExportZip': { req: { ids: number[]; owner?: SceneImageOwner }; res: { count: number } }
   /** 씬 상세 이미지 페이지네이션 (수만 장 대비) */
   'scenes:images': {
-    req: { sceneId: number; limit: number; offset: number; favoritesOnly?: boolean }
+    req: { sceneId: number; limit: number; offset: number; favoritesOnly?: boolean; owner?: SceneImageOwner }
     res: { items: SceneImage[]; total: number }
   }
   /** 씬의 즐겨찾기 제외 전체 삭제 (파일 포함) */
-  'scenes:deleteNonFavorites': { req: { sceneId: number }; res: { deleted: number } }
+  'scenes:deleteNonFavorites': { req: { sceneId: number; owner?: SceneImageOwner }; res: { deleted: number } }
   'images:setReview': { req: { id: number; status: ImageReviewStatus }; res: void }
   'images:setFavorite': { req: { id: number; favorite: boolean }; res: void }
   /** 이미지 삭제 — deleteFile=true면 파일까지(씬 상세), 아니면 기록만(히스토리, 파일 보존) */
@@ -969,6 +977,7 @@ export interface IpcInvokeMap {
   'r2:uploadSceneAssets': {
     req: {
       sceneId: number
+      owner?: SceneImageOwner
       destination: R2Destination
       credentials?: R2Credentials
       rememberSession: boolean
@@ -979,7 +988,7 @@ export interface IpcInvokeMap {
     }
   }
   'scenes:exportAssets': {
-    req: { sceneId: number }
+    req: { sceneId: number; owner?: SceneImageOwner }
     res: { saved: number; skipped: number; missingCode?: boolean; canceled?: boolean }
   }
   'scenes:exportJson': { req: { presetId: number }; res: { saved: boolean } }
@@ -990,7 +999,7 @@ export interface IpcInvokeMap {
   }
   /** 즐겨찾기 이미지 또는 각 씬 최상단 이미지를 ZIP으로 (파일 다이얼로그) */
   /** 활성 프리셋 ZIP 내보내기 (NAIS2 방식 — 씬별 즐겨찾기 전부, 없으면 최상단 1장) */
-  'scenes:exportZip': { req: { presetId: number }; res: { count: number } }
+  'scenes:exportZip': { req: { presetId: number; owner?: SceneImageOwner }; res: { count: number } }
   'vibes:list': { req: void; res: { folders: ListFolder[]; items: VibeItem[] } }
   /** 파일 다이얼로그(다중)로 추가 */
   'vibes:add': { req: { folderId: number | null }; res: { count: number } }
@@ -1118,7 +1127,7 @@ export interface IpcEventMap {
     previewPng?: string
   }
   /** 씬에 새 이미지가 생성됨 (목록/상세 갱신). filePath로 카드 즉시 낙관적 갱신 */
-  'scenes:changed': { sceneId: number; filePath: string }
+  'scenes:changed': { sceneId: number; filePath: string; sceneOwnerId?: number }
   'scenes:reservationsChanged': Record<string, never>
   /** 단축키로 앱 화면 배율이 바뀜 */
   'window:zoomChanged': { factor: number }
