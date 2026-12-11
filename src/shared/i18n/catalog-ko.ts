@@ -140,6 +140,12 @@ export const KO = {
   'ui.deleteCast': '출연 삭제',
   'ui.deletesTheValueCastItsRemainingQueuedImagesWillBeExcludedFromRuns':
     '"{0}" 출연을 삭제합니다. 남은 예약은 실행에서 제외됩니다.',
+  'ui.sceneExtraCharacterBulk': '선택한 씬 추가 캐릭터',
+  'ui.sceneExtraCharacterHelp': '선택한 {0}개 씬에서 기본 출연에 지정한 캐릭터를 추가합니다.',
+  'ui.sceneExtraCharacterSaved': '{0}개 씬의 추가 캐릭터 설정을 저장했습니다.',
+  'ui.sceneExtraCharacter': '추가할 캐릭터',
+  'ui.sceneExtraCharacterChoose': '캐릭터 선택',
+  'ui.sceneExtraCharacterNone': '추가 없음',
   'ui.outfitBulk': '선택한 씬 의상 정하기',
   'ui.outfitBulkHelp': '선택한 {0}개 씬의 모든 캐릭터에 같은 의상 규칙을 적용합니다.',
   'ui.outfitBulkSaved': '{0}개 씬에 의상 규칙을 적용했습니다.',

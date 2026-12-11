@@ -663,7 +663,7 @@ function BulkBar(): React.JSX.Element {
       setPicking(false)
     }
   }
-  const [outfitSceneIds, setOutfitSceneIds] = useState<number[] | null>(null)
+  const [sceneSettings, setSceneSettings] = useState<{ ids: number[]; kind: 'outfit' | 'character' } | null>(null)
 
   const n = selection.size
   const disabled = n === 0
@@ -719,10 +719,13 @@ function BulkBar(): React.JSX.Element {
       </Button>
       <div className="mx-1 h-4 w-px bg-line" />
 
-      <Button size="sm" disabled={disabled} onClick={() => setOutfitSceneIds([...selection])}>
+      <Button size="sm" disabled={disabled} onClick={() => setSceneSettings({ ids: [...selection], kind: 'outfit' })}>
         {t('ui.outfitBulk')}
       </Button>
-      {outfitSceneIds && <SceneOutfitModeDialog sceneIds={outfitSceneIds} onClose={() => setOutfitSceneIds(null)} />}
+      <Button size="sm" disabled={disabled} onClick={() => setSceneSettings({ ids: [...selection], kind: 'character' })}>
+        {t('ui.sceneExtraCharacterBulk')}
+      </Button>
+      {sceneSettings && <SceneOutfitModeDialog sceneIds={sceneSettings.ids} kind={sceneSettings.kind} onClose={() => setSceneSettings(null)} />}
 
       {/* 선택 씬만 예약 증감 — 단위·대상 출연은 카드의 +/-와 동일 */}
       <div className="flex items-center gap-0.5 rounded-full border border-line bg-paper p-0.5">

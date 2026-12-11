@@ -15,10 +15,15 @@ export function applySceneRequest(
 ): GenerationRequest {
   const { outfitRequest, ...request } = base
   const sceneOutfit = outfitRequest?.scenes[scene.id] ?? automaticScene
+  const extra =
+    sceneOutfit.extraCharacterId === undefined
+      ? undefined
+      : outfitRequest?.extraCharacters?.[sceneOutfit.extraCharacterId]
+  const candidates = extra ? [...base.characterPrompts, extra.character] : base.characterPrompts
   const characterPrompts = outfitRequest
-    ? base.characterPrompts.map((character, index) => {
+    ? candidates.map((character, index) => {
         const profile =
-          outfitRequest.profiles[index] ??
+          (index < base.characterPrompts.length ? outfitRequest.profiles[index] : extra?.profile) ??
           (sceneOutfit.outfitMode && sceneOutfit.outfitMode !== 'auto'
             ? convertOutfitProfile(character)
             : null)

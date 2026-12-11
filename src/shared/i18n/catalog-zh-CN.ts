@@ -138,6 +138,12 @@ export const ZH_CN = {
   'ui.deleteCast': '删除角色组合',
   'ui.deletesTheValueCastItsRemainingQueuedImagesWillBeExcludedFromRuns':
     '将删除「{0}」角色组合。其剩余预约将不参与生成。',
+  'ui.sceneExtraCharacterBulk': '为所选场景添加角色',
+  'ui.sceneExtraCharacterHelp': '在所选 {0} 个场景的原有阵容中加入指定角色。',
+  'ui.sceneExtraCharacterSaved': '已保存 {0} 个场景的追加角色设置。',
+  'ui.sceneExtraCharacter': '追加角色',
+  'ui.sceneExtraCharacterChoose': '选择角色',
+  'ui.sceneExtraCharacterNone': '不追加角色',
   'ui.outfitBulk': '设置所选场景服装',
   'ui.outfitBulkHelp': '向所选 {0} 个场景的所有角色应用同一服装规则。',
   'ui.outfitBulkSaved': '已向 {0} 个场景应用服装规则。',

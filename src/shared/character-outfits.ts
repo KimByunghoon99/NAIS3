@@ -58,6 +58,7 @@ export interface OutfitScene {
   framing: 'auto' | Framing
   situation: Situation
   outfitMode?: SceneOutfitMode
+  extraCharacterId?: number
 }
 export interface OutfitBundle {
   version: 1
@@ -66,6 +67,10 @@ export interface OutfitBundle {
 }
 export interface OutfitRequest {
   profiles: (OutfitProfile | null)[]
+  extraCharacters?: Record<
+    number,
+    { character: CharacterPromptInput; profile: OutfitProfile | null }
+  >
   scenes: OutfitBundle['scenes']
 }
 
@@ -330,6 +335,10 @@ export function parseOutfitBundle(raw: unknown): OutfitBundle {
         isObject(row) &&
         (row.framing === 'auto' || framing(row.framing)) &&
         situation(row.situation) &&
+        (row.extraCharacterId === undefined ||
+          (typeof row.extraCharacterId === 'number' &&
+            Number.isSafeInteger(row.extraCharacterId) &&
+            row.extraCharacterId > 0)) &&
         (row.outfitMode === undefined || SCENE_OUTFIT_MODES.some((mode) => mode === row.outfitMode))
     )
   )
@@ -345,7 +354,12 @@ export function pruneOutfitsJson(
   if (!current || (!characterIds.length && !sceneIds.length)) return current
   try {
     const bundle = parseOutfitBundle(JSON.parse(current))
-    for (const id of characterIds) delete bundle.characters[id]
+    const removedCharacters = new Set(characterIds)
+    for (const id of removedCharacters) delete bundle.characters[id]
+    for (const scene of Object.values(bundle.scenes)) {
+      if (scene.extraCharacterId !== undefined && removedCharacters.has(scene.extraCharacterId))
+        delete scene.extraCharacterId
+    }
     for (const id of sceneIds) {
       delete bundle.scenes[id]
       for (const profile of Object.values(bundle.characters)) delete profile.sceneOverrides[id]

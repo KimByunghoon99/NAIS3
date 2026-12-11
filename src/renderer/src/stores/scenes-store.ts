@@ -136,12 +136,18 @@ function buildCastRequest(cast: SceneCast | null, outfits: OutfitBundle): Genera
   const splitEnabled = useGenerationStore.getState().promptSplitEnabled
   const characters = resolveCharacters(cast)
   const profiles = characters.map((character) => outfits.characters[character.id] ?? null)
-  const characterPrompts = characters.map((c) => ({
+  const toPrompt = (c: (typeof characters)[number]) => ({
     prompt: c.prompt,
     negativePrompt: c.negativePrompt,
     center: c.center,
     enabled: true as const
-  }))
+  })
+  const characterPrompts = characters.map(toPrompt)
+  const baseIds = new Set(characters.map(({ id }) => id))
+  const extraIds = new Set(Object.values(outfits.scenes).map(({ extraCharacterId }) => extraCharacterId))
+  const extraCharacters = Object.fromEntries(useCharactersStore.getState().items
+    .filter((card) => extraIds.has(card.id) && !baseIds.has(card.id))
+    .map((card) => [card.id, { character: toPrompt(card), profile: outfits.characters[card.id] ?? null }]))
   return {
     ...base,
     promptParts: splitEnabled ? base.promptParts : undefined,
@@ -149,7 +155,7 @@ function buildCastRequest(cast: SceneCast | null, outfits: OutfitBundle): Genera
     height: src ? src.height : base.height,
     characterPrompts,
     ...(profiles.some(Boolean) || Object.keys(outfits.scenes).length
-      ? { outfitRequest: { profiles, scenes: outfits.scenes } } : {}),
+      ? { outfitRequest: { profiles, scenes: outfits.scenes, extraCharacters } } : {}),
     // 출연 예약이면 바이브/캐릭레퍼도 출연 것으로 (빈 배열 = 없이 생성)
     ...(cast ? { vibeIds: cast.vibeIds, charRefIds: cast.charRefIds } : {}),
     source: src

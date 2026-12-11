@@ -174,6 +174,38 @@ describe('character outfit synthesis', () => {
     expect(character.prompt).toContain('boots')
   })
 
+  it('adds the configured guest only to chosen scenes in immediate and reserved generation', () => {
+    const guest = { ...character, prompt: 'guest, black boots', enabled: true }
+    const request = {
+      prompt: '',
+      negativePrompt: '',
+      characterPrompts: [character],
+      seed: 10,
+      outfitRequest: {
+        profiles: [null],
+        scenes: { 1: { ...automaticScene, extraCharacterId: 7, outfitMode: 'aboveKnee' } },
+        extraCharacters: { 7: { character: guest, profile: null } }
+      }
+    } as GenerationRequest
+    const first = scene(1, 'full body')
+    const second = scene(2, 'full body')
+    const immediate = applySceneRequest(request, first)
+    expect(immediate.characterPrompts.map(({ prompt }) => prompt)).toEqual([
+      'silver hair, 2::a, b::, 1.30::blue blouse::, {black skirt}',
+      'guest'
+    ])
+    expect(applySceneRequest(request, second).characterPrompts).toEqual([character])
+    const plan = planSceneReservations(
+      [first, second],
+      [{ castId: 'cast', request }],
+      true,
+      () => 0
+    )
+    expect(plan.requests.map(({ characterPrompts }) => characterPrompts.length)).toEqual([2, 1])
+    expect(guest.prompt).toBe('guest, black boots')
+    expect(immediate.outfitRequest).toBeUndefined()
+  })
+
   it('round-trips settings and rejects invalid slot and preset references', () => {
     const profile = convertOutfitProfile(character)
     const bundle = { version: 1, characters: { 1: profile }, scenes: { 2: automaticScene } }

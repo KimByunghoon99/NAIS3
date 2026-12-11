@@ -84,6 +84,32 @@ it('converts a card in the dialog, previews inferred exclusion and queues the sa
       })
     )
     expect(useCharactersStore.getState().items[0].prompt).toBe(card.prompt)
+    const guest = { ...card, id: 2, enabled: false, prompt: 'guest', negativePrompt: '' }
+    await act(async () => useCharactersStore.setState({ items: [card, guest] }))
+    const bundle = JSON.parse(settings.get(OUTFITS_SETTING)!)
+    bundle.scenes[upper.id] = { framing: 'auto', situation: 'default', extraCharacterId: guest.id }
+    settings.set(OUTFITS_SETTING, JSON.stringify(bundle))
+    await useScenesStore.getState().generateOne(upper.id)
+    expect(invoke.mock.calls.at(-1)?.[1]).toMatchObject({
+      request: {
+        characterPrompts: [
+          expect.objectContaining({ prompt: 'red hair, 1.25::green shirt::' }),
+          expect.objectContaining({ prompt: 'guest', enabled: true })
+        ]
+      }
+    })
+    await act(async () =>
+      useCharactersStore.setState({ items: [card, { ...guest, enabled: true }] })
+    )
+    await useScenesStore.getState().generateOne(upper.id)
+    expect(invoke.mock.calls.at(-1)?.[1]).toMatchObject({
+      request: {
+        characterPrompts: [
+          expect.objectContaining({ prompt: 'red hair, 1.25::green shirt::' }),
+          expect.objectContaining({ prompt: 'guest', enabled: true })
+        ]
+      }
+    })
   } finally {
     await act(async () => root.unmount())
     node.remove()

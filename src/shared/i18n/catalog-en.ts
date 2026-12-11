@@ -142,6 +142,12 @@ export const EN = {
   'ui.deleteCast': 'Delete cast',
   'ui.deletesTheValueCastItsRemainingQueuedImagesWillBeExcludedFromRuns':
     'Deletes the "{0}" cast. Its remaining queued images will be excluded from runs.',
+  'ui.sceneExtraCharacterBulk': 'Add character to selected scenes',
+  'ui.sceneExtraCharacterHelp': 'Add the chosen character to the base cast in the {0} selected scenes.',
+  'ui.sceneExtraCharacterSaved': 'Saved extra character settings for {0} scenes.',
+  'ui.sceneExtraCharacter': 'Extra character',
+  'ui.sceneExtraCharacterChoose': 'Select a character',
+  'ui.sceneExtraCharacterNone': 'No extra character',
   'ui.outfitBulk': 'Set outfits for selected scenes',
   'ui.outfitBulkHelp': 'Apply the same outfit rule to every character in the {0} selected scenes.',
   'ui.outfitBulkSaved': 'Outfit rule applied to {0} scenes.',
