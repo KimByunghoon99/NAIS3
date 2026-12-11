@@ -184,7 +184,7 @@ import {
   listRecoverableBackups,
   restoreRecoverableBackup
 } from './backup/recovery'
-import { startUpdateDownload } from './updater'
+import { checkForAppUpdate, startUpdateDownload } from './updater'
 import { countPromptTokens } from './nai/token-counter'
 import {
   addRefImages,
@@ -486,6 +486,7 @@ export function registerIpcHandlers(ctx: { dbVersion: number; queue: GenerationQ
     reorderPromptPresets(ids)
   })
 
+  handle('update:check', () => checkForAppUpdate())
   handle('update:start', () => {
     startUpdateDownload()
   })

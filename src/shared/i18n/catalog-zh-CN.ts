@@ -1133,6 +1133,7 @@ export const ZH_CN = {
   'ui.reviewPromptSettingsAndApplySelectively': '确认提示词和设置后选择应用',
   'ui.valueS': '约 {0} 秒',
   'ui.almostDone': '即将完成',
+  'ui.checkForAppUpdate': '检查更新',
   'ui.downloadUpdateValueAndInstallAutomatically': '下载更新 {0} 后自动安装',
   'ui.downloadingUpdateValue.773cde6': '正在下载更新 {0}%',
   'ui.installingUpdateRestarting': '正在安装更新 — 正在重启',

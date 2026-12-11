@@ -1145,6 +1145,7 @@ export const KO = {
   'ui.reviewPromptSettingsAndApplySelectively': '프롬프트·설정을 확인하고 선택 적용',
   'ui.valueS': '~{0}초',
   'ui.almostDone': '곧 완료',
+  'ui.checkForAppUpdate': '업데이트 확인',
   'ui.downloadUpdateValueAndInstallAutomatically': '업데이트 {0} 다운로드 후 자동 설치',
   'ui.downloadingUpdateValue.773cde6': '업데이트 다운로드 중 {0}%',
   'ui.installingUpdateRestarting': '업데이트 설치 — 재시작 중',

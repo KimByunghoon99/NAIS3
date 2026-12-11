@@ -7,12 +7,25 @@ interface UpdateState {
   status: UpdateStatus['state'] | 'idle'
   version?: string
   percent: number
+  checking: boolean
+  check: () => Promise<void>
   start: () => void
 }
 
 export const useUpdateStore = create<UpdateState>((set) => ({
   status: 'idle',
   percent: 0,
+  checking: false,
+  check: async () => {
+    set({ checking: true })
+    try {
+      await window.nais.invoke('update:check', undefined)
+    } catch {
+      set({ status: 'error' })
+    } finally {
+      set({ checking: false })
+    }
+  },
   start: () => {
     set({ status: 'downloading', percent: 0 })
     void window.nais.invoke('update:start', undefined)

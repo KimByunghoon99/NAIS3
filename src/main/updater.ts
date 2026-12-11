@@ -13,7 +13,7 @@ import { t } from './i18n'
 const { autoUpdater } = electronUpdater
 const execFileP = promisify(execFile)
 
-const REPO = 'sunanakgo/NAIS3'
+const REPO = 'KimByunghoon99/NAIS3'
 const RELEASE_PAGE = `https://github.com/${REPO}/releases/latest`
 
 /**
@@ -62,6 +62,12 @@ export function setupUpdater(): void {
     },
     6 * 60 * 60 * 1000
   )
+}
+
+export async function checkForAppUpdate(): Promise<void> {
+  if (!app.isPackaged) return
+  if (process.platform === 'darwin') await checkMacUpdate()
+  else await autoUpdater.checkForUpdates()
 }
 
 /** 다운로드 시작 (타이틀바/설정 버튼 클릭) */

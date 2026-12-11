@@ -1164,6 +1164,7 @@ export const EN = {
   'ui.reviewPromptSettingsAndApplySelectively': 'Review prompt & settings and apply selectively',
   'ui.valueS': '~{0}s',
   'ui.almostDone': 'Almost done',
+  'ui.checkForAppUpdate': 'Check for updates',
   'ui.downloadUpdateValueAndInstallAutomatically': 'Download update {0} and install automatically',
   'ui.downloadingUpdateValue.773cde6': 'Downloading update {0}%',
   'ui.installingUpdateRestarting': 'Installing update — restarting',

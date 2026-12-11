@@ -78,5 +78,5 @@ linux:
 npmRebuild: false
 publish:
   provider: github
-  owner: sunanakgo
+  owner: KimByunghoon99
   repo: NAIS3

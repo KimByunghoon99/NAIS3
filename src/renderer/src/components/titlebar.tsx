@@ -6,6 +6,7 @@ import {
   Minus,
   PanelLeft,
   PanelRight,
+  RefreshCw,
   Settings,
   Square,
   Ticket,
@@ -44,6 +45,9 @@ function UpdateButton(): React.JSX.Element | null {
   const percent = useUpdateStore((s) => s.percent)
   const version = useUpdateStore((s) => s.version)
   const start = useUpdateStore((s) => s.start)
+  const check = useUpdateStore((s) => s.check)
+  const checking = useUpdateStore((s) => s.checking)
+  if (window.nais.runtime === 'browser') return null
 
   if (status === 'available') {
     return (
@@ -74,7 +78,11 @@ function UpdateButton(): React.JSX.Element | null {
       </BarButton>
     )
   }
-  return null
+  return (
+    <BarButton onClick={() => void check()} disabled={checking} title={t('ui.checkForAppUpdate')}>
+      <RefreshCw size={15} className={checking ? 'animate-spin' : undefined} />
+    </BarButton>
+  )
 }
 
 /** Anlas 잔액 + 예상 소모(-N). 토큰 미설정(잔액 없음)이면 표시하지 않음 */
