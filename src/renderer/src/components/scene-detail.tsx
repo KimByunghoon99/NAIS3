@@ -57,9 +57,10 @@ export function SceneDetail({ scene }: { scene: Scene }): React.JSX.Element {
   // Only whether a frame exists — the frame itself is read by StreamingFrame so per-step
   // previews don't re-render the whole image grid
   const hasPreview = useGenerationStore((s) => s.previewPng != null)
-  const generatingSceneId = useGenerationStore(
-    (s) => s.queue?.items.find((i) => i.state === 'generating')?.request.sceneId ?? null
-  )
+  const ownerId = sceneOwnerFilter().owner?.id
+  const generatingSceneId = useGenerationStore((state) => state.queue?.items.find((item) =>
+    item.state === 'generating' && (ownerId === undefined || item.request.sceneOwnerId === ownerId)
+  )?.request.sceneId ?? null)
   const streaming = generatingSceneId === scene.id
   const sentinelRef = useRef<HTMLDivElement>(null)
   const [cols, setCols] = useState(3)

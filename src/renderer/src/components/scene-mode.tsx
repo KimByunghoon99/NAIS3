@@ -78,7 +78,7 @@ export function SceneMode(): React.JSX.Element {
   }, [loadPresets])
 
   const selected = scenes.find((s) => s.id === selectedId) ?? null
-  if (selected) return <SceneDetail scene={selected} />
+  if (selected) return <SceneDetail key={sceneOwnerFilter().owner?.id ?? 'all'} scene={selected} />
   return <SceneGrid />
 }
 
@@ -414,9 +414,10 @@ function SceneGrid(): React.JSX.Element {
 
   // Streaming: only the scene being generated. The card subscribes to the preview frame itself,
   // so per-step frames re-render that one card instead of the whole sortable grid
-  const generatingSceneId = useGenerationStore(
-    (s) => s.queue?.items.find((i) => i.state === 'generating')?.request.sceneId ?? null
-  )
+  const ownerId = sceneOwnerFilter().owner?.id
+  const generatingSceneId = useGenerationStore((state) => state.queue?.items.find((item) =>
+    item.state === 'generating' && (ownerId === undefined || item.request.sceneOwnerId === ownerId)
+  )?.request.sceneId ?? null)
 
   async function exportJson(): Promise<void> {
     await window.nais.invoke('scenes:exportJson', { presetId: activePresetId })
