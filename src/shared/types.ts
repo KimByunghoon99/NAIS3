@@ -752,7 +752,7 @@ export interface IpcInvokeMap {
   /** 다른 이름으로 저장 — 파일 저장 다이얼로그로 복사 */
   'images:productionFolder': { req: { choose?: boolean }; res: { directory: string | null } }
   'images:saveProductionFile': {
-    req: { directory: string; outfit: string; name: string; data: Uint8Array }
+    req: { directory: string; outfit: string | null; name: string; data: Uint8Array }
     res: { saved: boolean }
   }
   'images:saveMaskArchive': { req: { data: Uint8Array }; res: { saved: boolean } }

@@ -316,6 +316,7 @@ export const KO = {
   'ui.localMaskExport': '마스크 PNG 저장',
   'ui.localMaskImportFailed': '원본과 크기가 같은 마스크 PNG를 선택하세요. 흰색이 가릴 영역입니다.',
   'ui.productionExportFolder': '저장 폴더 선택',
+  'ui.productionExportUseOutfitFolder': '의상 폴더 사용',
   'ui.productionExportOutfit': '의상 폴더',
   'ui.productionExportNumbering': '번호 방식',
   'ui.productionExportSequence': '순번 1, 2, 3…',

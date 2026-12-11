@@ -319,6 +319,7 @@ export const EN = {
   'ui.localMaskImportFailed':
     'Choose a mask PNG with the same dimensions as the original. White marks the covered area.',
   'ui.productionExportFolder': 'Choose output folder',
+  'ui.productionExportUseOutfitFolder': 'Use outfit folder',
   'ui.productionExportOutfit': 'Outfit folder',
   'ui.productionExportNumbering': 'Numbering',
   'ui.productionExportSequence': 'Sequential 1, 2, 3…',

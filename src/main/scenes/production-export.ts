@@ -22,22 +22,30 @@ export async function cleanWebp(source: Buffer): Promise<Buffer> {
 
 export async function saveProductionFile(
   root: string,
-  outfitCode: string,
+  outfitCode: string | null,
   name: string,
   data: Uint8Array
 ): Promise<boolean> {
   const outfit = normalizeOutfitCode(outfitCode)
   const match = /^(\d[\dA-Za-z_-]{0,31})\.(png|webp)$/.exec(name)
-  if (!outfit || !match || !(data instanceof Uint8Array) || data.byteLength > 80 * 1024 * 1024)
+  if (
+    (outfitCode !== null && !outfit) ||
+    !match ||
+    !(data instanceof Uint8Array) ||
+    data.byteLength > 80 * 1024 * 1024
+  )
     throw new Error('Invalid production export file')
   const folder = await realpath(root)
-  const requestedDirectory = join(folder, outfit)
-  await mkdir(requestedDirectory, { recursive: true })
-  const directory = await realpath(requestedDirectory)
+  let directory = folder
   const samePath = (a: string, b: string): boolean =>
     process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b
-  if (!samePath(dirname(directory), folder) || !samePath(directory, requestedDirectory))
-    throw new Error('Export folder link is not allowed')
+  if (outfit) {
+    const requestedDirectory = join(folder, outfit)
+    await mkdir(requestedDirectory, { recursive: true })
+    directory = await realpath(requestedDirectory)
+    if (!samePath(dirname(directory), folder) || !samePath(directory, requestedDirectory))
+      throw new Error('Export folder link is not allowed')
+  }
   const format = await sharp(data, { limitInputPixels: 4096 * 4096 }).metadata()
   if (format.format !== match[2]) throw new Error('Unexpected export format')
   const destination = join(directory, name)

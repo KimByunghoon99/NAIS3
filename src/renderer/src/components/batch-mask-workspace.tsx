@@ -64,6 +64,7 @@ export function BatchMaskWorkspace({
   const [format, setFormat] = useState<'png' | 'webp' | 'mask'>('webp')
   const [completed, setCompleted] = useState(0)
   const [directory, setDirectory] = useState<string | null>(null)
+  const [useOutfitFolder, setUseOutfitFolder] = useState(true)
   const [outfit, setOutfit] = useState(outfitHint ?? 'N1')
   const [numberMode, setNumberMode] = useState<'sequence' | 'scene'>(
     outfitHint ? 'scene' : 'sequence'
@@ -91,6 +92,7 @@ export function BatchMaskWorkspace({
       .then(({ value }) => {
         if (!live || !value) return
         const options = JSON.parse(value)
+        setUseOutfitFolder(options.useOutfitFolder !== false)
         setOutfit(outfitHint ?? normalizeOutfitCode(options.outfit) ?? 'N1')
         setNumberMode(outfitHint || options.numberMode === 'scene' ? 'scene' : 'sequence')
         setIncludeUnmasked(options.includeUnmasked === true)
@@ -269,9 +271,9 @@ export function BatchMaskWorkspace({
   }
 
   async function exportNumbered(): Promise<void> {
-    const article = normalizeOutfitCode(outfit)
+    const article = useOutfitFolder ? normalizeOutfitCode(outfit) : null
     if (
-      !article ||
+      (useOutfitFolder && !article) ||
       format === 'mask' ||
       (numberMode === 'sequence' && !/^[1-9]\d{0,5}$/.test(startNumber))
     )
@@ -286,7 +288,8 @@ export function BatchMaskWorkspace({
       await window.nais.invoke('settings:set', {
         key: 'production_export_options',
         value: JSON.stringify({
-          outfit: article,
+          outfit: normalizeOutfitCode(outfit),
+          useOutfitFolder,
           numberMode,
           includeUnmasked,
           rules: [...rules].map(([name, value]) => name + '=' + value).join('\n')
@@ -350,7 +353,7 @@ export function BatchMaskWorkspace({
           if (zip) {
             totalBytes += data.length
             if (totalBytes > 500 * 1024 * 1024) throw new RangeError('Export archive too large')
-            zip.file(article + '/' + file, data)
+            zip.file(article ? article + '/' + file : file, data)
             saved++
           } else if (selectedDirectory) {
             const outcome = await window.nais.invoke('images:saveProductionFile', {
@@ -497,13 +500,25 @@ export function BatchMaskWorkspace({
       )}
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-1">
-          {t('ui.productionExportOutfit')}
           <input
-            value={outfit}
-            onChange={(event) => setOutfit(event.target.value)}
-            className="w-20 rounded border border-line bg-surface-2 px-2 py-1"
+            type="checkbox"
+            checked={useOutfitFolder}
+            disabled={busy}
+            onChange={(event) => setUseOutfitFolder(event.target.checked)}
           />
+          {t('ui.productionExportUseOutfitFolder')}
         </label>
+        {useOutfitFolder && (
+          <label className="flex items-center gap-1">
+            {t('ui.productionExportOutfit')}
+            <input
+              value={outfit}
+              disabled={busy}
+              onChange={(event) => setOutfit(event.target.value)}
+              className="w-20 rounded border border-line bg-surface-2 px-2 py-1"
+            />
+          </label>
+        )}
         <select
           aria-label={t('ui.productionExportNumbering')}
           value={numberMode}
@@ -569,7 +584,7 @@ export function BatchMaskWorkspace({
             busy ||
             !chosenRows.length ||
             format === 'mask' ||
-            !normalizeOutfitCode(outfit) ||
+            (useOutfitFolder && !normalizeOutfitCode(outfit)) ||
             (numberMode === 'sequence' && !/^[1-9]\d{0,5}$/.test(startNumber))
           }
           onClick={() => void exportNumbered()}

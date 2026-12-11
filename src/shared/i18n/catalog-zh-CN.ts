@@ -313,6 +313,7 @@ export const ZH_CN = {
   'ui.localMaskExport': '保存蒙版 PNG',
   'ui.localMaskImportFailed': '请选择与原图尺寸一致的蒙版 PNG。白色表示遮盖区域。',
   'ui.productionExportFolder': '选择保存文件夹',
+  'ui.productionExportUseOutfitFolder': '使用服装文件夹',
   'ui.productionExportOutfit': '服装目录',
   'ui.productionExportNumbering': '编号方式',
   'ui.productionExportSequence': '按顺序 1, 2, 3…',

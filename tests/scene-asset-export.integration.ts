@@ -47,6 +47,16 @@ it('removes embedded metadata and writes independent outfit numbers without over
     expect(await saveProductionFile(folder, 'N2', '1.webp', output)).toBe(true)
     expect(readFileSync(join(folder, 'N1', '1.webp'))).toEqual(output)
     expect(readdirSync(join(folder, 'N1'))).toEqual(['1.webp'])
+    expect(await saveProductionFile(folder, null, '1.webp', output)).toBe(true)
+    expect(await saveProductionFile(folder, null, '1.webp', output)).toBe(false)
+    expect(readFileSync(join(folder, '1.webp'))).toEqual(output)
+    await expect(saveProductionFile(folder, '../N3', '1.webp', output)).rejects.toThrow(
+      'Invalid production export file'
+    )
+    await expect(saveProductionFile(folder, null, '../1.webp', output)).rejects.toThrow(
+      'Invalid production export file'
+    )
+    expect(readdirSync(folder).sort()).toEqual(['1.webp', 'N1', 'N2'])
   } finally {
     // Windows may briefly lock a freshly written image while its contents are scanned.
     await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 }).catch(
